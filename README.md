@@ -1,2 +1,144 @@
-# pelagiQA
-testing QA app
+# DENIS QA — Progressive Web App
+
+**v2.1** — Belly resistance tab (0–15 for 10 fish: average, median, std). Freezing and size allocation hidden. Lot ID: producer, fish type, product type, boat, artisanal/industrial, quantity — choices as buttons. Inspection: fish temperature at start; after Finish count, photo of the arranged block + extra pictures with comments. Size specs are weight only (Sardine cut ranges, Mackerel 120–450 g).
+
+**v2.0** — New **Inspection** tab (fresh or defrost): defect count and weight distribution in one pass (species left, keypad right, good/defect bubbles below; after N weighed fish (default 30) counting only; optional weight per category; defrosted weight at the end). Parasites, histamine and the old Distribution / Online QC / Defrost tabs are switched off (`FEATURES` in `js/core.js`); old data still shows in reports.
+
+**v1.1** — Container loading inspection is switched off for now (`FEATURES.cli` in `js/core.js`; `js/cli.js` is kept for later). Thawing is now called Defrost. All date and time fields use an Android-style clock picker that opens on the current time.
+
+This app was built from the two Justinmind prototypes, `project_App_mockup_version_23.vp` and `Account_management_prototype_version_4.vp`. It is plain HTML, CSS and JavaScript, so there is no build step and nothing extra to install.
+
+## Single-file version
+
+`DENIS_QA.html` is the whole app in **one HTML file**: styles, scripts, logo and icons are all inside. You can:
+- open it directly in Chrome or Edge on a computer, with no server and no internet;
+- put it in an Android WebView project as `app/src/main/assets/index.html` (same wrapper as the container inspection APK);
+- host it anywhere as a single page.
+
+Rebuild it after any change with `python3 tools/build_single.py . DENIS_QA.html`. The single file does not register the offline service worker (it does not need one). To install it as a home-screen app on a phone, host it over HTTPS, or use the multi-file version below.
+
+## Deploy
+
+The app needs an **HTTPS** web host. That is what makes it installable and lets it work offline. Copy the whole folder to any static host:
+
+- **Netlify / Cloudflare Pages:** drag and drop the folder.
+- **GitHub Pages:** push the folder to a repository and enable Pages.
+- **Company web server** (IIS, nginx, Apache): copy the files to any folder.
+
+To test locally, run `python3 -m http.server 8080` in this folder, then open http://localhost:8080.
+
+## Install on a phone
+
+- **Android (Chrome):** open the link, then tap ⋮ → *Install app*.
+- **iPhone (Safari):** tap Share → *Add to Home Screen*.
+
+Once installed, the app opens full screen and works without a network connection. After you publish an update, raise `VERSION` in `sw.js` so phones pick up the new files.
+
+## First start
+
+1. On the first start on a device, the app asks you to create the **administrator** account.
+2. The administrator creates users in **Account management**. Each new user gets a temporary password and an invitation text containing the app link. The user must choose their own password at first sign-in.
+3. Access rights are set per section, with read and write. The sections are: New lot, Lot status, Thawing inspection, Lot summary, Allocation, Weight calibration, Cold chain storage, Container loading inspection, Validation status, Inspection summary and CICL report.
+4. **Online specs** are edited by administrators. They drive the orange and red flags in Online QC, Defrost, Distribution, Freezing and Cold chain storage.
+
+## Where the data is stored
+
+All data is stored **on the device**, in the browser's IndexedDB. Photos are compressed to about 1280 px.
+- Use *⋮ → Export backup* to save a JSON copy. *Import backup* loads it on another device.
+- CSV exports are available from Lot summary, Inspection summary and Cold chain storage.
+- Lot reports and CICL reports are printable, and can be saved as PDF from the browser's print dialog.
+
+**Limitation:** there is no shared server yet. Two phones do not see each other's lots, and users created on one device exist only on that device. To share data across a team, the next step is to add a small backend (for example Supabase, Firebase or your own API) and sync the IndexedDB stores (`users`, `lots`, `inspections`, `cold`, `meta`). All reads and writes go through the `DB` object in `js/core.js`, so the sync only needs to be added there.
+
+## Files
+
+| File | Content |
+|---|---|
+| `index.html`, `app.css` | App shell and styles (Roboto, DENIS blue) |
+| `manifest.webmanifest`, `sw.js` | PWA install data and offline cache |
+| `js/core.js` | Storage, routing, forms, dialogs, authentication, default specs |
+| `js/qc.js` | Quality control: Lot ID, fish assessment, parasite, distribution, online QC, freezing, thawing, size allocation & status, lot summary, lot report, online specs |
+| `js/cold.js` | Cold chain storage |
+| `js/cli.js` | Container loading inspection (switched off in v1.1, not loaded) |
+| `js/picker.js` | Android-style date & time picker |
+| `js/reports.js` | Visual reports: lot dashboard (scorecard, Pareto, trends, producers), visual lot report |
+| `js/admin.js` | Account management web pages (users, access, online specs) |
+| `js/main.js` | First start, login, password, home, backup, demo data |
+| `assets/` | Logo, icons taken from the prototype, fonts |
+
+## Prototype screen → app
+
+| Justinmind screen | App |
+|---|---|
+| LOG IN | Login, plus forced password change after a temporary password |
+| DENIS GROUP | Home |
+| QUALITY CONTROL MENU | Quality control → New lot / QC summary / Online specs |
+| LOT ID, FISH ASSESSMENT, PARASITE, DISTRIBUTION, ONLINE QC, FREEZING, THAWING | Lot workspace with the 7-tab bottom bar |
+| SIZE ALLOCATION & STATUS | ⋮ → Lot status |
+| LOT SUMMARY | QC summary table and printable lot report |
+| COLD CHAIN STORAGE | Cold chain storage |
+| CONTAINER LOADING INSP, MENU, GENERAL INFORMATION, CONTAINER CHECKING, THERMORECORDER, LOADING PLAN, BUNDLE, LOOSE, VALIDATION | Container loading inspection wizard (pages 1–5) |
+| INSPECTION SUMMARY | Inspection summary and CICL report |
+| Account management, screens 1–3 | Account management (Welcome, users table, user form, online specs) |
+
+## v3.0 — New phone-first design
+- Clean white app bar, line icons, Maison Denis blue (#2567CF) and the ĐENIS wordmark.
+- Large 52 px controls, bottom-docked primary action, thumb-reach tab bar.
+- Home: greeting, continue-where-you-left-off card, module cards.
+- Inspection count is full screen (tab bar hidden); defect tiles with code, name and count.
+- Lot ID: lot number and date now inside the Lot card.
+
+## v3.1
+- Inspection: the separate Next fish button is gone; the green Next key on the keypad records the fish. "Edit last" moved under the species list.
+
+## v3.2
+- Cut-fish defects (OC, GC, FwG, T, T<1) removed from inspection and online specs (FEATURES.cutDefects=false brings them back).
+- Oxidation (O2) added to fresh inspections.
+- Defect tiles show the fish drawings again.
+
+## v3.3
+- Belly resistance chart is now a histogram: X = resistance value 0–15, Y = number of fish (app and lot report).
+
+## v3.4
+- No sign-in for now (FEATURES.login=false): the app opens straight on Home. Menu > Inspector name sets the name on records. Set login to true to bring back users and passwords.
+
+## v3.5
+- Photos: Camera button (opens the camera directly) + Library button, everywhere.
+- Cold storage: producer, cold store ID, location (no storage name); full-screen entry saved as you type; temperatures with a ready minus sign.
+- Inspection results condensed: 4 key tiles, defects found only, size-zone tool (two cursors or tap a grade -> % of fish in the zone).
+- Lot summary rebuilt: filter chips, 4 key tiles, top 5 defects, one card per lot, producers table.
+- Lot report reduced to essentials (key figures, inspections, assessment, belly, comments). Duplicate / delete lot moved to the lot More menu.
+
+## v3.6
+- All photos stored at VGA (640x480, 480x640 portrait).
+- Fish types: Sardine, Mackerel, Indian mackerel (uses the mackerel weight spec).
+
+## v3.7
+- Automatic sending of the lot data (JSON) when the lot status is set: POST to a cloud web-app URL (Google Apps Script code for a Drive folder included; offline queue), then the share sheet (WhatsApp, Drive, e-mail). Home > Automatic sending. Also lot More > Send lot data.
+
+## v3.7.1
+- The file shared to WhatsApp always holds the complete lot (full record + readable summary) and every picture (stored once in "photos", referenced as photo:N).
+- Lot summary ⋮ > Send these lots: one JSON with all filtered lots and pictures.
+
+## v3.8
+- Every open text field (except lot numbers, comments, names and passwords) remembers previous entries and proposes the last 6 as buttons under the field. Producers are shared between lots and cold storage. Learns from existing data on first start.
+
+## v3.9
+- Online specs: cold chain storage max fish temperature (-18 °C) and drip loss only; one border value per defect (HG/T column, reefer min temperature, net thawed and guts removed).
+- Inspection results: stacked size distribution of the target fish (good fish green at the bottom, defects above), step 1-50 g, axis from lightest to heaviest fish, with the zone cursors and grade buttons.
+- Target fish follows the Lot ID fish type; for a mackerel lot the 1st other species is sardine.
+- Count screen: weight ribbon removed; last 2 fish shown under Foreign matter (tap to correct), small "edit last"; icons on other species and foreign matter.
+
+## v4.0 — calculation sheet
+- Criteria OK, HD, BB, LBB, S, O2, LD, M, BRK, FB, OS, FM with the sheet icons, descriptions, rejection values (% unusable) and border values; default drip loss 3% and default extra weight 3% in online specs.
+- Inputs per inspection: IW, NW (fresh), FW and NTW (defrost, or optional drip test on fresh), weights per criterion in kg.
+- Calculation (js/calc.js): % pc/pc when only pieces are counted, % w/w on NW (fresh) or NTW (defrost) when every criterion with fish is weighed. Unusable = sum share x rejection value; usable = 1 - unusable; DL = 1 - NTW/FW or default; extra weight = NW/IW - 1 (fresh), NTW/IW - 1 (defrost) or default; recovery = usable x (1 - DL) x (1 + extra). Pre-classified rejected above a border value. Verified against the sheet example (95.00 / 93.65 / 97.13 / 95.68 %).
+- Size distribution can be skipped or set to 10-100 fish at start, and changed during the count.
+- Count screen fits one phone page: single header, criteria tiles coloured by rejection value (deep red = 100%).
+
+## v4.1
+- IW is no longer typed in the inspection: it comes from Lot ID (invoiced weight/unit ÷ blocks per unit, e.g. 20 kg carton with 2 blocks = 10 kg/block) × blocks inspected (1-4, chosen at start).
+
+## v4.2
+- Recurrent values as buttons for text and number fields (invoiced weight/unit with built-in 10/12/12.5/15/20 kg, units, fish temperature, NW/FW/NTW, cold room temperatures, producers, boats, cold store, location, other species, foreign matter types). Custom buttons: long press -> red "Delete?" -> tap to delete. Built-in buttons (dashed) stay.
+- Other species and foreign matter type chosen with buttons instead of drop-down lists.

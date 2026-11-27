@@ -1,0 +1,219 @@
+/* Small dependency-free SVG charts */
+'use strict';
+const Charts = {
+  /* donut: parts [{v,c,l}] */
+  donut(parts, centre = '', size = 96) {
+    const tot = parts.reduce((s, p) => s + (p.v || 0), 0);
+    const r = 36, cx = 50, cy = 50, C = 2 * Math.PI * r;
+    let off = 0;
+    const segs = tot ? parts.filter((p) => p.v > 0).map((p) => {
+      const len = (p.v / tot) * C; const mid = (off + len / 2) / C * 2 * Math.PI - Math.PI / 2;
+      const s = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${p.c}" stroke-width="22" stroke-dasharray="${len} ${C - len}" stroke-dashoffset="${-off}" transform="rotate(-90 50 50)"/>`
+        + (p.v / tot > 0.07 ? `<text x="${cx + Math.cos(mid) * r}" y="${cy + Math.sin(mid) * r + 3}" font-size="9" text-anchor="middle" fill="#111">${Math.round(p.v / tot * 100)}%</text>` : '');
+      off += len; return s;
+    }).join('') : `<circle cx="50" cy="50" r="${r}" fill="none" stroke="#e3e6eb" stroke-width="22"/>`;
+    return `<svg class="chart" viewBox="0 0 100 100" style="width:${size}px" role="img" aria-label="Donut chart">${segs}<text x="50" y="55" font-size="14" font-weight="700" text-anchor="middle" fill="#333">${centre}</text></svg>`;
+  },
+  /* histogram: values, step; spec bands optional [{min,max,label}] */
+  histogram(values, step, o = {}) {
+    const v = values.map(num).filter((x) => x !== null);
+    if (!v.length) return '<p class="muted small">No values yet.</p>';
+    const lo = Math.floor(Math.min(...v) / step) * step, hi = Math.floor(Math.max(...v) / step) * step;
+    const bins = []; for (let b = lo; b <= hi + 1e-9; b += step) bins.push({ b, n: 0 });
+    v.forEach((x) => { const i = Math.min(bins.length - 1, Math.floor((x - lo) / step + 1e-9)); bins[i].n++; });
+    const W = 320, H = 150, pl = 28, pb = 26, pt = 8, max = Math.max(...bins.map((b) => b.n));
+    const bw = (W - pl - 6) / bins.length;
+    const y = (n) => H - pb - (n / max) * (H - pb - pt);
+    const bands = (o.bands || []).map((bd, i) => {
+      const x1 = pl + ((bd.min - lo) / step) * bw, x2 = pl + ((bd.max - lo) / step) * bw;
+      if (x2 < pl || x1 > W) return '';
+      const a = Math.max(pl, x1), b = Math.min(W - 6, x2);
+      return `<rect x="${a}" y="${pt}" width="${Math.max(0, b - a)}" height="${H - pb - pt}" fill="${['#ffe7b8', '#d8ecd9', '#d7e3fa', '#f3d9f1'][i % 4]}" opacity=".7"/><text x="${(a + b) / 2}" y="${pt + 9}" font-size="8" text-anchor="middle" fill="#555">${esc(bd.label)}</text>`;
+    }).join('');
+    const bars = bins.map((b, i) => `<rect x="${pl + i * bw + 1}" y="${y(b.n)}" width="${Math.max(1, bw - 2)}" height="${H - pb - y(b.n)}" fill="#3c71cd"><title>${fmt(b.b, step < 1 ? 1 : 0)}–${fmt(b.b + step, step < 1 ? 1 : 0)}: ${b.n}</title></rect>`).join('');
+    const every = Math.ceil(bins.length / 8);
+    const xl = bins.map((b, i) => i % every ? '' : `<text x="${pl + i * bw + bw / 2}" y="${H - pb + 12}" font-size="8.5" text-anchor="middle" fill="#555">${fmt(b.b, step < 1 ? 1 : 0)}</text>`).join('');
+    const yl = [0, max].map((n) => `<text x="${pl - 4}" y="${y(n) + 3}" font-size="8.5" text-anchor="end" fill="#555">${n}</text>`).join('');
+    return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Histogram">${bands}<line x1="${pl}" y1="${H - pb}" x2="${W - 4}" y2="${H - pb}" stroke="#999"/>${bars}${xl}${yl}<text x="${W - 4}" y="${H - 4}" font-size="8.5" text-anchor="end" fill="#555">${esc(o.unit || '')}</text></svg>`;
+  },
+  /* horizontal mini bar inside a table cell */
+  bar(v, max, label) { const w = max ? Math.max(0, Math.min(100, (v / max) * 100)) : 0; return `<div style="position:relative;min-width:80px"><div style="position:absolute;inset:2px auto 2px 0;width:${w}%;background:#6f97d6;border-radius:2px"></div><span style="position:relative;display:block;text-align:right;padding-right:4px">${label}</span></div>`; },
+};
+
+/* ===== v1.3 visual-management components (dataviz method: status palette for state, one hue for magnitude) ===== */
+const VZ = {
+  series: ['#2a78d6', '#eb6834', '#1baf7a', '#eda100'],
+  status: { g: '#0ca30c', a: '#fab219', r: '#d03b3b' },
+  tint: { g: '#e4f4e4', a: '#fff3d1', r: '#fbe1e1' },
+  icon: { g: '✓', a: '!', r: '✕' },
+  word: { g: 'In spec', a: 'Border', r: 'Out of spec' },
+  bar: '#2a78d6',
+};
+/* traffic-light helpers: lower is better / higher is better */
+const ragLo = (v, s) => (v === null || v === undefined || !s ? null : v <= s.std ? 'g' : v <= s.border ? 'a' : 'r');
+const ragHi = (v, s) => (v === null || v === undefined || !s ? null : v >= s.std ? 'g' : v >= s.border ? 'a' : 'r');
+const ragBadge = (r) => (r ? `<span class="rag rag-${r}" title="${VZ.word[r]}">${VZ.icon[r]}</span>` : '');
+
+Object.assign(Charts, {
+  /* hero tile: label, big number, status icon + word */
+  tile(label, value, rag, sub = '') {
+    return `<div class="vtile ${rag ? 'vt-' + rag : ''}"><div class="vt-l">${esc(label)}</div><div class="vt-v">${value}</div><div class="vt-s">${rag ? `${ragBadge(rag)}<span>${VZ.word[rag]}</span>` : ''}${sub ? `<span class="muted">${sub}</span>` : ''}</div></div>`;
+  },
+  /* horizontal bars (Pareto): one hue, value as text, optional border marker per row */
+  hbars(items, o = {}) {
+    if (!items.length) return '<p class="muted small">No data yet.</p>';
+    const max = o.max || Math.max(...items.map((i) => Math.max(i.v || 0, i.ref || 0)), 0.0001);
+    return `<div class="hbars">${items.map((i) => `<div class="hb" data-tip="${esc(i.label)}: ${fmt(i.v, o.dec ?? 1, o.unit || '')}${i.ref != null ? ` (border ${fmt(i.ref, 1, o.unit || '')})` : ''}">
+      <span class="hb-l">${esc(i.label)}</span><span class="hb-t"><i style="width:${Math.max(0.5, (i.v || 0) / max * 100)}%"></i>${i.ref != null ? `<b class="hb-ref" style="left:${Math.min(100, i.ref / max * 100)}%"></b>` : ''}</span><span class="hb-v">${fmt(i.v, o.dec ?? 1, o.unit || '')}${ragBadge(i.rag)}</span></div>`).join('')}</div>${o.refNote ? `<div class="legend"><span><i class="lg-ref"></i>${esc(o.refNote)}</span></div>` : ''}`;
+  },
+  /* segmented status bar with 2px gaps + legend with counts */
+  segbar(parts) {
+    const tot = parts.reduce((s, p) => s + p.v, 0);
+    if (!tot) return '';
+    return `<div class="segbar">${parts.filter((p) => p.v).map((p) => `<i style="flex:${p.v};background:${p.c}" data-tip="${esc(p.l)}: ${p.v}"></i>`).join('')}</div><div class="legend">${parts.map((p) => `<span><i style="background:${p.c}"></i>${esc(p.l)} <b>${p.v}</b></span>`).join('')}</div>`;
+  },
+  /* one series over lots/time: 2px line, ≥8px markers coloured by status, reference lines solid & thin */
+  line(points, o = {}) {
+    const pts = points.filter((p) => p.y !== null && p.y !== undefined);
+    if (!pts.length) return '<p class="muted small">No data yet.</p>';
+    const W = 340, H = 170, pl = 34, pr = 58, pt = 10, pb = 30;
+    const refs = o.refs || [];
+    let lo = Math.min(...pts.map((p) => p.y), ...refs.map((r) => r.v)), hi = Math.max(...pts.map((p) => p.y), ...refs.map((r) => r.v));
+    if (o.zero !== false) lo = Math.min(0, lo);
+    if (hi === lo) hi = lo + 1;
+    const pad = (hi - lo) * 0.08; hi += pad; if (o.zero === false) lo -= pad;
+    const n = points.length, x = (i) => pl + (n === 1 ? (W - pl - pr) / 2 : i * (W - pl - pr) / (n - 1)), y = (v) => H - pb - (v - lo) / (hi - lo) * (H - pb - pt);
+    const grid = [lo, (lo + hi) / 2, hi].map((g) => `<line x1="${pl}" x2="${W - pr}" y1="${y(g)}" y2="${y(g)}" class="vz-grid"/><text x="${pl - 5}" y="${y(g) + 3}" class="vz-ax" text-anchor="end">${fmt(g, Math.abs(hi - lo) < 10 ? 1 : 0)}</text>`).join('');
+    const refL = refs.map((r) => `<line x1="${pl}" x2="${W - pr}" y1="${y(r.v)}" y2="${y(r.v)}" stroke="${VZ.status[r.s]}" stroke-width="1.5"/><text x="${W - pr + 4}" y="${y(r.v) + 3}" class="vz-ax">${esc(r.l)}</text>`).join('');
+    let path = ''; points.forEach((p, i) => { if (p.y === null || p.y === undefined) return; path += (path ? 'L' : 'M') + x(i) + ' ' + y(p.y); });
+    const every = Math.max(1, Math.ceil(n / 5));
+    const showX = (i) => i % every === 0 || (i === n - 1 && (n - 1) % every >= every / 2 + 0.5);
+    const xl = points.map((p, i) => (!showX(i) ? '' : `<text x="${x(i)}" y="${H - pb + 13}" class="vz-ax" text-anchor="middle">${esc(p.x)}</text>`)).join('');
+    const dots = points.map((p, i) => (p.y === null || p.y === undefined ? '' : `<g data-tip="${esc(p.tip || p.x)}: ${fmt(p.y, o.dec ?? 1, o.unit || '')}${p.rag ? ' — ' + VZ.word[p.rag] : ''}"><circle cx="${x(i)}" cy="${y(p.y)}" r="12" fill="transparent"/><circle cx="${x(i)}" cy="${y(p.y)}" r="5" fill="${p.rag ? VZ.status[p.rag] : VZ.bar}" stroke="#fff" stroke-width="2"/></g>`)).join('');
+    const last = pts[pts.length - 1];
+    return `<svg class="chart vz" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.title || 'Trend')}">${grid}${refL}<path d="${path}" fill="none" stroke="${VZ.bar}" stroke-width="2" stroke-linejoin="round"/>${dots}${xl}</svg>
+      <div class="small muted">Latest: <b class="ink">${fmt(last.y, o.dec ?? 1, o.unit || '')}</b>${refs.length ? ' · lines: ' + refs.map((r) => `<span style="color:${VZ.status[r.s]}">━</span> ${esc(r.l)}`).join(' ') : ''}</div>`;
+  },
+  /* vertical bars with reference lines (per block / per batch) */
+  vbars(items, o = {}) {
+    if (!items.length) return '<p class="muted small">No data yet.</p>';
+    const W = 340, H = o.xt ? 180 : 160, pl = 34, pr = o.pr ?? 58, pt = o.labels ? 20 : 10, pb = o.xt ? 40 : 26, refs = o.refs || [];
+    const vals = items.map((i) => i.v || 0);
+    let lo = Math.min(0, ...vals, ...refs.map((r) => r.v)), hi = Math.max(0, ...vals, ...refs.map((r) => r.v)); if (hi === lo) hi = lo + 1; hi = o.int ? Math.max(1, Math.ceil(hi)) : hi + (hi - lo) * 0.08;
+    const y = (v) => H - pb - (v - lo) / (hi - lo) * (H - pb - pt), bw = Math.min(42, (W - pl - pr) / items.length - 6);
+    const cx = (i) => pl + (i + 0.5) * (W - pl - pr) / items.length;
+    const bars = items.map((it, i) => { if (o.labels && !it.v) return `<text x="${cx(i)}" y="${H - pb + 13}" class="vz-ax" text-anchor="middle">${esc(it.label)}</text>`; const y0 = y(0), y1 = y(it.v || 0), top = Math.min(y0, y1), h = Math.max(1, Math.abs(y1 - y0)); const neg = (it.v || 0) < 0;
+      return `<g data-tip="${esc(it.label)}: ${fmt(it.v, o.dec ?? 1, o.unit || '')}${it.rag ? ' — ' + VZ.word[it.rag] : ''}"><rect x="${cx(i) - bw / 2}" y="${top}" width="${bw}" height="${h}" rx="4" fill="${it.rag ? VZ.status[it.rag] : VZ.bar}"/>${neg ? `<rect x="${cx(i) - bw / 2}" y="${top}" width="${bw}" height="${Math.min(4, h)}" fill="${it.rag ? VZ.status[it.rag] : VZ.bar}"/>` : `<rect x="${cx(i) - bw / 2}" y="${top + h - Math.min(4, h)}" width="${bw}" height="${Math.min(4, h)}" fill="${it.rag ? VZ.status[it.rag] : VZ.bar}"/>`}<text x="${cx(i)}" y="${H - pb + 13}" class="vz-ax" text-anchor="middle">${esc(it.label)}</text></g>`; }).join('');
+    const refL = refs.map((r) => `<line x1="${pl}" x2="${W - pr}" y1="${y(r.v)}" y2="${y(r.v)}" stroke="${VZ.status[r.s]}" stroke-width="1.5"/><text x="${W - pr + 4}" y="${y(r.v) + 3}" class="vz-ax">${esc(r.l)}</text>`).join('');
+    const step = o.int ? Math.max(1, Math.ceil(hi / 5)) : 0;
+    const grid = o.int ? Array.from({ length: Math.floor(hi / step) }, (_, k) => (k + 1) * step).map((v) => `<line x1="${pl}" x2="${W - pr}" y1="${y(v)}" y2="${y(v)}" stroke="#E1E7F0" stroke-width="1"/><text x="${pl - 5}" y="${y(v) + 3}" class="vz-ax" text-anchor="end">${v}</text>`).join('') : `<text x="${pl - 5}" y="${y(hi) + 8}" class="vz-ax" text-anchor="end">${fmt(hi, 0)}</text>`;
+    const vlab = o.labels ? items.map((it, i) => it.v ? `<text x="${cx(i)}" y="${y(it.v) - 3}" class="vz-ax" text-anchor="middle" style="font-weight:700;fill:var(--ink,#14213D)">${fmt(it.v, o.dec ?? 0)}</text>` : '').join('') : '';
+    const at = (o.xt ? `<text x="${(pl + W - pr) / 2}" y="${H - 4}" class="vz-ax" text-anchor="middle" style="font-weight:600">${esc(o.xt)}</text>` : '') + (o.yt ? `<text transform="translate(10 ${(pt + H - pb) / 2}) rotate(-90)" class="vz-ax" text-anchor="middle" style="font-weight:600">${esc(o.yt)}</text>` : '');
+    return `<svg class="chart vz" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.title || 'Bars')}">${grid}<line x1="${pl}" x2="${W - pr}" y1="${y(0)}" y2="${y(0)}" class="vz-base"/>${bars}${vlab}${refL}${at}</svg>`;
+  },
+});
+
+/* tap / hover tooltip for any [data-tip] mark */
+(function () {
+  let tip;
+  const show = (el, x, y) => { if (!tip) { tip = document.createElement('div'); tip.className = 'viztip'; document.body.appendChild(tip); } tip.textContent = el.dataset.tip; tip.style.display = 'block'; const w = tip.offsetWidth; tip.style.left = Math.max(6, Math.min(innerWidth - w - 6, x - w / 2)) + 'px'; tip.style.top = Math.max(6, y - 44) + 'px'; };
+  const hide = () => { if (tip) tip.style.display = 'none'; };
+  document.addEventListener('pointerover', (e) => { const el = e.target.closest?.('[data-tip]'); if (el && e.pointerType === 'mouse') show(el, e.clientX, e.clientY); else if (!el) hide(); });
+  document.addEventListener('pointerdown', (e) => { const el = e.target.closest?.('[data-tip]'); if (el && e.pointerType !== 'mouse') show(el, e.clientX, e.clientY); else if (!el) hide(); });
+  window.addEventListener('scroll', hide, { passive: true });
+})();
+
+/* time–temperature chain: x = hours since the first event, phase bands labelled directly, points coloured by status */
+Charts.chain = function (pts, phases, o = {}) {
+  if (pts.length < 1) return '<p class="muted small">Enter catch, unloading, transport, online QC or freezing times with temperatures to see the chain.</p>';
+  const W = 340, H = 220, pl = 34, pr = 44, pt = 36, pb = 30;
+  const t0 = Math.min(...pts.map((p) => p.t), ...phases.map((p) => p.a)), t1 = Math.max(...pts.map((p) => p.t), ...phases.map((p) => p.b));
+  const span = Math.max(1, t1 - t0);
+  const refs = o.refs || [];
+  let lo = Math.min(...pts.map((p) => p.v), ...refs.map((r) => r.v)), hi = Math.max(...pts.map((p) => p.v), ...refs.map((r) => r.v));
+  const pad = Math.max(1, (hi - lo) * 0.08); lo -= pad; hi += pad;
+  const x = (t) => pl + (t - t0) / span * (W - pl - pr), y = (v) => H - pb - (v - lo) / (hi - lo) * (H - pb - pt);
+  let lastLx = -1e9, row = 0;
+  const bands = phases.map((p, i) => { const a = x(p.a), b = Math.max(x(p.b), a + 3), mid = (a + b) / 2, lab = p.short || p.l, w = lab.length * 5.2;
+    if (mid - w / 2 < lastLx + 4) row = row ? 0 : 1; else row = 0; lastLx = mid + w / 2;
+    return `<rect x="${a}" y="${pt}" width="${b - a}" height="${H - pb - pt}" fill="${i % 2 ? '#eef1f6' : '#e3e8f0'}" data-tip="${esc(p.l)}: ${fdurD((p.b - p.a) / 36e5)}"/><text x="${mid}" y="${pt - 6 - row * 11}" class="vz-ax" text-anchor="middle">${esc(lab)}</text>`; }).join('');
+  const grid = [lo, (lo + hi) / 2, hi].map((g) => `<line x1="${pl}" x2="${W - pr}" y1="${y(g)}" y2="${y(g)}" class="vz-grid"/><text x="${pl - 5}" y="${y(g) + 3}" class="vz-ax" text-anchor="end">${fmt(g, 0)}</text>`).join('');
+  const refL = refs.map((r) => `<line x1="${pl}" x2="${W - pr}" y1="${y(r.v)}" y2="${y(r.v)}" stroke="${VZ.status[r.s]}" stroke-width="1.5"/><text x="${W - pr + 4}" y="${y(r.v) + 3}" class="vz-ax">${esc(r.l)}</text>`).join('');
+  const sorted = [...pts].sort((a, b) => a.t - b.t);
+  const path = sorted.map((p, i) => (i ? 'L' : 'M') + x(p.t) + ' ' + y(p.v)).join('');
+  const hrs = span / 36e5, step = [1, 2, 3, 6, 12, 24, 48, 72, 168].find((s) => hrs / s <= 6) || 336;
+  let xl = ''; for (let h = 0; h <= hrs + 1e-9; h += step) xl += `<text x="${x(t0 + h * 36e5)}" y="${H - pb + 13}" class="vz-ax" text-anchor="middle">+${h}h</text>`;
+  const dots = sorted.map((p) => `<g data-tip="${esc(p.l)} · ${fdt(new Date(p.t).toISOString())}: ${fmt(p.v, 1)} °C${p.rag ? ' — ' + VZ.word[p.rag] : ''}"><circle cx="${x(p.t)}" cy="${y(p.v)}" r="12" fill="transparent"/><circle cx="${x(p.t)}" cy="${y(p.v)}" r="5" fill="${p.rag ? VZ.status[p.rag] : VZ.bar}" stroke="#fff" stroke-width="2"/></g>`).join('');
+  return `<svg class="chart vz" viewBox="0 0 ${W} ${H}" role="img" aria-label="Time–temperature chain">${bands}${grid}${refL}<path d="${path}" fill="none" stroke="${VZ.bar}" stroke-width="2" stroke-linejoin="round"/>${dots}${xl}</svg>`;
+};
+
+const fdurD = (h) => (h === null || h === undefined ? '–' : h >= 24 ? `${Math.floor(h / 24)} d ${Math.round(h % 24)} h` : fdur(h));
+
+/* ---------- size distribution + zone tool ----------
+   stacked histogram of the target fish (good fish green at the bottom, defects stacked above), bin step 1–50 g,
+   axis from the lightest to the heaviest fish; two cursors select a zone → share of fish inside it */
+const CAT_COL = { ok: '#12A150', hd: '#2a78d6', bb: '#eb6834', lbb: '#f2a541', soft: '#8e3fb0', ox: '#b58900', ld: '#d03b3b', mash: '#6d4c41', brk: '#00897b', fb: '#5c6bc0', oc: '#9e9e9e', gc: '#9e9e9e', fwg: '#9e9e9e', tails: '#9e9e9e', t1: '#9e9e9e' };
+Charts.zoneMem = {};
+Charts.zone = function (fish, o = {}) {
+  const f = (fish || []).map((x) => (Array.isArray(x) ? [num(x[0]), x[1] || 'ok'] : [num(x), 'ok'])).filter((x) => x[0] !== null);
+  if (!f.length) return '<p class="muted small">No fish weighed yet.</p>';
+  const keep = (o.key && Charts.zoneMem[o.key]) || {};
+  const cats = ['ok', ...Object.keys(CAT_COL).filter((k) => k !== 'ok')].filter((k) => f.some((x) => x[1] === k));
+  const lab = Object.fromEntries(cats.map((k) => [k, k === 'ok' ? 'Good' : (typeof SHORT !== 'undefined' && SHORT[k]) || k]));
+  const v = f.map((x) => x[0]), med = median(v), mn = Math.min(...v), mx = Math.max(...v);
+  const grades = (o.grades || []).filter((g) => g.b >= mn && g.a <= mx);
+  const g0 = grades.find((g) => med >= g.a && med <= g.b);
+  const cfg = { a: keep.a ?? o.a ?? g0?.a ?? null, b: keep.b ?? o.b ?? g0?.b ?? null, step: keep.step ?? o.step ?? 5 };
+  return `<div class="zt" data-key="${esc(o.key || '')}" data-f="${esc(JSON.stringify(f))}" data-cats="${esc(JSON.stringify(cats.map((k) => [k, lab[k]])))}" data-a="${cfg.a ?? ''}" data-b="${cfg.b ?? ''}">
+    <div class="zt-res"></div>
+    <div class="zt-plot"><span class="zt-ymax"></span><svg viewBox="0 0 300 120" preserveAspectRatio="none" aria-label="Size distribution"></svg>
+      <div class="zt-rng"><input type="range" class="za" step="1" aria-label="Lower limit (g)"><input type="range" class="zb2" step="1" aria-label="Upper limit (g)"></div></div>
+    <div class="zt-ax"></div>
+    <div class="zt-leg"></div>
+    <label class="zt-step"><span>Step</span><input type="range" class="zs" min="1" max="50" step="1" value="${cfg.step}"><b></b></label>
+    ${grades.length ? `<div class="zt-g">${grades.map((g) => `<button type="button" data-a="${g.a}" data-b="${g.b}">${esc(g.l)}<small>${g.a}–${g.b} g</small></button>`).join('')}<button type="button" data-all="1">All</button></div>` : ''}
+  </div>`;
+};
+function zoneUpdate(z, src) {
+  const f = JSON.parse(z.dataset.f), cats = JSON.parse(z.dataset.cats);
+  const v = f.map((x) => x[0]), mn = Math.min(...v), mx = Math.max(...v);
+  const zs = z.querySelector('.zs'), step = Math.max(1, Math.min(50, +zs.value || 5));
+  const lo = Math.floor(mn / step) * step; let hi = Math.ceil(mx / step) * step; if (hi <= lo) hi = lo + step;
+  const ia = z.querySelector('.za'), ib = z.querySelector('.zb2');
+  if (!z._init || src === zs) {
+    const pa = z._init ? +ia.value : (z.dataset.a === '' ? lo : +z.dataset.a), pb = z._init ? +ib.value : (z.dataset.b === '' ? hi : +z.dataset.b);
+    [ia, ib].forEach((i) => { i.min = lo; i.max = hi; });
+    ia.value = Math.max(lo, Math.min(hi, pa)); ib.value = Math.max(lo, Math.min(hi, pb)); z._init = 1;
+  }
+  const a = Math.min(+ia.value, +ib.value), b = Math.max(+ia.value, +ib.value);
+  if (z.dataset.key) Charts.zoneMem[z.dataset.key] = { a, b, step };
+  /* stacked bars */
+  const nb = Math.round((hi - lo) / step), bins = Array.from({ length: nb }, () => ({}));
+  f.forEach(([w, c]) => { const i = Math.min(nb - 1, Math.max(0, Math.floor((w - lo) / step))); bins[i][c] = (bins[i][c] || 0) + 1; });
+  const tot = bins.map((bn) => Object.values(bn).reduce((s, n) => s + n, 0)), top = Math.max(1, ...tot);
+  const W = 300, H = 120, bw = W / nb, gap = nb > 60 ? 0 : nb > 30 ? 0.5 : 1.5, xs = (x) => (x - lo) / (hi - lo) * W;
+  let svg = `<rect class="zz" x="${xs(a)}" y="0" width="${Math.max(0, xs(b) - xs(a))}" height="${H}"/><line x1="0" x2="${W}" y1="${H / 2}" y2="${H / 2}" class="zgrid"/>`;
+  bins.forEach((bn, i) => {
+    const x0 = lo + i * step, x1 = x0 + step, inZ = x1 > a && x0 < b; let y = H;
+    cats.forEach(([k, l]) => { const n = bn[k]; if (!n) return; const h = n / top * (H - 4); y -= h; svg += `<rect x="${i * bw + gap / 2}" y="${y}" width="${Math.max(0.4, bw - gap)}" height="${h}" fill="${CAT_COL[k] || '#999'}" opacity="${inZ ? 1 : 0.25}"><title>${x0}–${x1} g · ${l}: ${n}</title></rect>`; });
+  });
+  z.querySelector('svg').innerHTML = svg + `<line x1="0" x2="${W}" y1="${H - 0.5}" y2="${H - 0.5}" class="vz-base"/>`;
+  z.querySelector('.zt-ymax').textContent = `${top} fish`;
+  /* x ticks every "nice" multiple of the step */
+  const raw = (hi - lo) / 4, mag = 10 ** Math.floor(Math.log10(raw)), nice = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((m) => m >= raw) || raw;
+  const ts = Math.max(step, Math.round(nice / step) * step), ticks = [];
+  for (let t = Math.ceil(lo / ts) * ts; t <= hi; t += ts) ticks.push(t);
+  z.querySelector('.zt-ax').innerHTML = ticks.map((t) => `<span style="left:${(t - lo) / (hi - lo) * 100}%">${t}</span>`).join('') + '<em>g</em>';
+  zs.nextElementSibling.textContent = `${step} g`;
+  /* legend with counts in the zone */
+  const inF = f.filter(([w]) => w >= a && w <= b);
+  z.querySelector('.zt-leg').innerHTML = cats.map(([k, l]) => `<span><i style="background:${CAT_COL[k] || '#999'}"></i>${esc(l)} <b>${inF.filter((x) => x[1] === k).length}</b></span>`).join('');
+  z.querySelectorAll('.zt-g button').forEach((e) => { if (e.dataset.all) { e.dataset.a = lo; e.dataset.b = hi; } e.classList.toggle('on', Math.max(lo, +e.dataset.a) === a && Math.min(hi, +e.dataset.b) === b); });
+  /* result */
+  const p = inF.length / f.length * 100, wsum = v.reduce((s, x) => s + x, 0), wz = inF.reduce((s, x) => s + x[0], 0);
+  const good = inF.filter((x) => x[1] === 'ok').length;
+  z.querySelector('.zt-res').innerHTML = `<div class="zr-big"><b>${p.toFixed(0)}%</b><span>of fish between<br><b>${a} and ${b} g</b></span></div><div class="zr-sub"><span>${inF.length} / ${f.length} fish</span><span>good ${inF.length ? (good / inF.length * 100).toFixed(0) : '–'}%</span><span>avg ${inF.length ? (wz / inF.length).toFixed(0) : '–'} g</span><span>${wsum ? (wz / wsum * 100).toFixed(0) : '–'}% wt</span></div><div class="zr-sub"><span>◀ below ${(v.filter((x) => x < a).length / v.length * 100).toFixed(0)}%</span><span>above ${(v.filter((x) => x > b).length / v.length * 100).toFixed(0)}% ▶</span></div>`;
+}
+document.addEventListener('input', (e) => { const z = e.target.closest?.('.zt'); if (z && e.target.type === 'range') zoneUpdate(z, e.target); });
+document.addEventListener('click', (e) => { const g = e.target.closest?.('.zt-g button'); if (!g) return; const z = g.closest('.zt'); z.querySelector('.za').value = g.dataset.a; z.querySelector('.zb2').value = g.dataset.b; zoneUpdate(z, g); });
+const zoneInitAll = (root = document) => root.querySelectorAll('.zt').forEach((z) => zoneUpdate(z));

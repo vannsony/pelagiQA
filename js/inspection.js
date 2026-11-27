@@ -1,0 +1,229 @@
+/* DENIS QA — Inspection (fresh or defrost): defect count + weight distribution in one pass */
+'use strict';
+
+const INSP_ORDER = ['hd', 'bb', 'lbb', 'soft', 'ox', 'ld', 'mash', 'brk', 'fb', 'oc', 'gc', 'fwg', 'tails', 't1'];
+function inspCats(lot, type) {
+  const keys = new Set(['hd', ...qcDefectKeys(lot), 'ox', ...(type === 'defrost' ? ['fb'] : [])]);
+  return INSP_ORDER.filter((k) => keys.has(k)).map((k) => REF.defects.find((d) => d.k === k));
+}
+const catLabel = (k) => (k === 'ok' ? 'good' : (REF.defects.find((d) => d.k === k)?.l || k).toLowerCase());
+const SHORT = { hd: 'HD', bb: 'BB', lbb: 'LBB', soft: 'S', ox: 'O2', ld: 'LD', mash: 'M', brk: 'BRK', fb: 'FB', oc: 'OC', gc: 'GC', fwg: 'FwG', tails: 'T', t1: 'T<1', ok: 'OK' };
+const SP_ORDER = [0, 1, 3, 2];
+
+function newInspection(lot, type) {
+  const D = lot.distribution;
+  if (!D.otherName) D.otherName = /mackerel/i.test(lotSpecies(lot, 0)) ? 'Sardine' : 'Mackerel';
+  if (!D.otherName2) D.otherName2 = 'Other species';
+  return { id: uid(), type, weight: null, weighN: App.specs.inspWeighN || 30, start: nowLocal(), defrostStart: type === 'defrost' ? nowLocal() : null, phase: 'count', fish: [], catW: {}, spW: {}, defrosted: null, end: null, by: fullName(App.user) };
+}
+const weighedN = (ins) => ins.fish.filter((f) => f.s !== 2 && f.w != null).length;
+const isCounting = (ins) => weighedN(ins) >= (ins.weighN ?? 30);
+
+function inspStats(lot, ins) {
+  const T = ins.fish.filter((f) => f.s === 0 && f.c);
+  const cats = [...inspCats(lot, ins.type).map((d) => d.k), 'ok'];
+  const cnt = Object.fromEntries(cats.map((k) => [k, T.filter((f) => f.c === k).length]));
+  const tot = T.length;
+  const p = Object.fromEntries(cats.map((k) => [k, tot ? cnt[k] / tot * 100 : null]));
+  const gw = cats.reduce((s, k) => s + (num(ins.catW?.[k]) || 0), 0);
+  const pg = Object.fromEntries(cats.map((k) => [k, gw && num(ins.catW?.[k]) !== null ? (num(ins.catW?.[k]) || 0) / gw * 100 : null]));
+  const W4 = inspW(ins, lot);
+  const drip = W4.FW && W4.NTW !== null ? (1 - W4.NTW / W4.FW) * 100 : null;
+  const sp = Object.fromEntries([0, 1, 3].map((s) => [s, ins.fish.filter((f) => f.s === s).length]));
+  const fm = ins.fish.filter((f) => f.s === 2);
+  return { tot, cnt, p, pg, hasG: gw > 0, good: p.ok, defects: tot ? 100 - p.ok : null, drip, sp, fm, all: sp[0] + sp[1] + sp[3],
+    wT: ins.fish.filter((f) => f.s === 0 && f.w != null).map((f) => f.w), cats };
+}
+const inspWeights = (lot) => (lot.inspections || []).flatMap((i) => i.fish.filter((f) => f.s === 0 && f.w != null).map((f) => f.w));
+
+/* ---------- section ---------- */
+QCS.inspection = {
+  focus: (lot, v) => v.st.edit !== undefined,
+  fab: (lot, v) => (v.st.edit === undefined ? 'inew' : null),
+  render(lot, v) {
+    lot.inspections = lot.inspections || [];
+    const st = v.st, I = lot.inspections;
+    if (st.edit !== undefined && I[st.edit]) {
+      const ins = I[st.edit];
+      return ins.phase === 'count' ? countView(lot, ins, st) : ins.phase === 'photo' ? photoView(lot, ins, st) : ins.phase === 'weights' ? weightsView(lot, ins, st) : ins.phase === 'final' ? finalView(lot, ins, st) : analysisView(lot, ins, st);
+    }
+    const rows = I.map((ins, i) => [ins, inspStats(lot, ins), i]);
+    const K = App.specs.kpi;
+    return `<div class="pad"><div class="list">${rows.map(([ins, x, i]) => { const t = num(ins.temp), gr = x.good === null ? null : ragHi(x.good, { std: 100 - K.qcDefects.std, border: 100 - K.qcDefects.border }); return `<button class="lotrow irow" data-act="iopen" data-i="${i}"><span class="lr-main"><b>#${i + 1} ${ins.type === 'defrost' ? 'Defrost' : 'Fresh'} ${ins.phase === 'done' ? '' : `<span class="schip s-in_progress">${{ count: 'Counting', photo: 'Photos', weights: 'Weights', final: 'Defrosted wt' }[ins.phase]}</span>`}</b><small>${fdt(ins.start)} · ${x.all} fish · ${weighedN(ins)} weighed${t !== null ? ` · ${fmt(t, 1)} °C` : ''}${ds(x)}</small></span>${(() => { const c = inspCalc(lot, ins), g = c.usable === null ? '' : c.usable >= 95 ? 'g' : c.usable >= 90 ? 'a' : 'r'; return `<span class="tchip r-${g}"><small>Usable</small>${pct(c.usable, 0)}</span><span class="tchip r-${c.preReject ? 'r' : g}"><small>${c.preReject ? 'Pre-rej.' : 'Recov.'}</small>${pct(c.recovery, 0)}</span>`; })()}</button>`; }).join('') || '<p class="muted">No inspection yet.</p>'}</div>
+    <p class="hint">Tap + to start. Each fish: species on the left, good or defect below, weight on the keypad. After ${App.specs.inspWeighN || 30} weighed fish: counting only.</p></div>`;
+    function ds(x) { const a = avg(x.wT); return a === null ? '' : ` · avg ${fmt(a, 0)} g`; }
+  },
+  after(lot, v) {
+    const st = v.st; const inp = $('#iwt');
+    if (inp) {
+      inp.addEventListener('input', () => { st.buf = inp.value.replace(',', '.'); });
+      inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); QCS.inspection.actions.key({ dataset: { k: 'enter' } }, null, true); } });
+      if (st.refocus) { st.refocus = false; inp.focus(); }
+    }
+    const s = $('#dstrip'); if (s) s.scrollLeft = s.scrollWidth;
+  },
+  actions: {
+    inew: () => {
+      const lot = App.view.rec;
+      openModal({
+        title: `Inspection #${(lot.inspections || []).length + 1}`, rec: { type: 'fresh', nBlocks: 1, nw: null, fw: null, weighN: App.specs.inspWeighN ?? 30, defrostStart: nowLocal() },
+        body: (r) => `<div class="f"><span>1 · Type of inspection</span><div class="seg wide4">${[['fresh', 'Fresh'], ['defrost', 'Defrost']].map(([k, l]) => `<button type="button" class="${r.type === k ? 'on' : ''}" data-act="setv" data-path="type" data-val="${k}">${l}</button>`).join('')}</div></div>
+          ${F.num('temp', '2 · Fish temperature at start (°C)', r)}
+          <div class="f"><span>3 · Inspected block</span><div class="seg wnseg">${[1, 2, 3, 4].map((n) => `<button type="button" class="${(num(r.nBlocks) || 1) === n ? 'on' : ''}" data-act="setv" data-path="nBlocks" data-val="${n}">${n} block${n > 1 ? 's' : ''}</button>`).join('')}</div></div>
+          <div class="grid2"><div class="f iwinfo"><span>IW · Invoiced weight</span><b>${lotBlockKg(lot) ? fmt(lotBlockKg(lot) * (num(r.nBlocks) || 1), 2) + ' kg' : '–'}</b><small>${lotBlockKg(lot) ? `${fmt(lotBlockKg(lot), 2)} kg / block (Lot ID)` : 'set the invoiced weight/unit in Lot ID'}</small></div>${r.type === 'defrost' ? F.num('fw', 'FW · Frozen weight (kg)', r) : F.num('nw', 'NW · Net weight (kg)', r)}</div>
+          ${r.type === 'defrost' ? F.dt('defrostStart', 'Defrost start', r) : ''}
+          <div class="f"><span>4 · Size distribution — fish to weigh, then count only</span><div class="seg wnseg">${[[0, 'Skip'], [10, '10'], [20, '20'], [30, '30'], [50, '50'], [100, '100']].map(([n, l]) => `<button type="button" class="${num(r.weighN) === n ? 'on' : ''}" data-act="setv" data-path="weighN" data-val="${n}">${l}</button>`).join('')}</div></div>
+          ${F.num('weighN', 'or another number', r)}`,
+        buttons: [['Start', 'istart', () => { const R = Modal.rec, ins = newInspection(lot, R.type); Object.assign(ins, { temp: num(R.temp), nBlocks: num(R.nBlocks) || 1, nw: R.type === 'defrost' ? null : num(R.nw), fw: R.type === 'defrost' ? num(R.fw) : null, weighN: Math.max(0, num(R.weighN) ?? 30), defrostStart: R.type === 'defrost' ? R.defrostStart || nowLocal() : null }); lot.inspections.push(ins); App.view.st.edit = lot.inspections.length - 1; Object.assign(App.view.st, { sp: 0, cat: 'ok', buf: '' }); closeModal(); App.dirty(); App.rerender(); window.scrollTo(0, 0); }, '']],
+      });
+    },
+    iopen: (el) => { const st = App.view.st; st.edit = +el.dataset.i; Object.assign(st, { sp: 0, cat: st.cat || 'ok', buf: '' }); App.rerender(); window.scrollTo(0, 0); },
+    iback: () => { delete App.view.st.edit; App.flush(); App.rerender(); },
+    isp: (el) => { const st = App.view.st, i = +el.dataset.i, lot = App.view.rec, D = lot.distribution;
+      if ((i === 1 || i === 3) && st.sp === i) { const nk = i === 1 ? 'otherName' : 'otherName2'; openModal({ title: i === 1 ? 'Other species 1' : 'Other species 2', rec: { n: D[nk] || '' }, body: (r) => `${F.choice('n', 'Species', r, REF.otherSpecies.filter((x) => spFamily(x) !== spFamily(lotSpecies(lot, 0))))}${F.text('n', 'or type another species', r)}`, buttons: [['OK', 'ok', () => { D[nk] = (Modal.rec.n || '').trim() || null; closeModal(); App.dirty(); App.rerender(); }, '']] }); return; }
+      st.sp = i; if (i === 2) st.cat = null; App.rerender(); },
+    icat: (el) => {
+      const lot = App.view.rec, st = App.view.st, ins = lot.inspections[st.edit], k = el.dataset.k;
+      if (st.sp !== 0) { st.sp = 0; }
+      st.cat = k;
+      if (isCounting(ins)) { ins.fish.push({ s: 0, c: k }); bump(el); App.dirty(); App.rerender(); return; }
+      if (st.buf && num(st.buf) !== null) { recordFish(lot, ins, st); return; }
+      App.rerender();
+    },
+    idec: (el) => { const ins = App.view.rec.inspections[App.view.st.edit], k = el.dataset.k; for (let i = ins.fish.length - 1; i >= 0; i--) if (ins.fish[i].s === 0 && ins.fish[i].c === k) { ins.fish.splice(i, 1); break; } App.dirty(); App.rerender(); },
+    key: (el, ev, fromInput) => {
+      const lot = App.view.rec, st = App.view.st, ins = lot.inspections[st.edit], k = el.dataset.k;
+      if (k === 'enter') { recordFish(lot, ins, st, fromInput); return; }
+      st.buf = k === 'del' ? (st.buf || '').slice(0, -1) : ((st.buf || '') + k).replace(/^0+(?=\d)/, '').slice(0, 5);
+      const i = $('#iwt'); if (i) i.value = st.buf;
+    },
+    inext: () => { const st = App.view.st; recordFish(App.view.rec, App.view.rec.inspections[st.edit], st); },
+    iplus: (el) => { const st = App.view.st, ins = App.view.rec.inspections[st.edit]; ins.fish.push({ s: st.sp }); App.dirty(); App.rerender(); },
+    iminus: () => { const st = App.view.st, ins = App.view.rec.inspections[st.edit]; for (let i = ins.fish.length - 1; i >= 0; i--) if (ins.fish[i].s === st.sp) { ins.fish.splice(i, 1); break; } App.dirty(); App.rerender(); },
+    iwn: () => { const ins = App.view.rec.inspections[App.view.st.edit], wn = weighedN(ins), set = (n) => { ins.weighN = Math.max(wn, n); App.dirty(); App.rerender(); };
+      openPop([{ label: `Size distribution: ${wn} weighed of ${ins.weighN}`, fn: () => {} }, { label: 'Stop weighing now — count only', fn: () => set(wn) }, { label: '+10 fish to weigh', fn: () => set(ins.weighN + 10) }, { label: '−10 fish to weigh', fn: () => set(ins.weighN - 10) }, { label: 'Weigh every fish', fn: () => set(9999) }]); },
+    imore: () => { const ins = App.view.rec.inspections[App.view.st.edit]; ins.weighN = weighedN(ins) + 10; App.dirty(); App.rerender(); toast('Weigh 10 more fish'); },
+    iprev: () => { const lot = App.view.rec, ins = lot.inspections[App.view.st.edit]; if (ins.fish.length) editFish(lot, ins, ins.fish.length - 1); },
+    iedit: (el) => { const lot = App.view.rec, ins = lot.inspections[App.view.st.edit]; editFish(lot, ins, +el.dataset.i); },
+    iphase: (el) => {
+      const ins = App.view.rec.inspections[App.view.st.edit]; ins.phase = el.dataset.p; if (ins.phase === 'final' && !ins.end) ins.end = nowLocal(); if (ins.phase === 'done' && !ins.end) ins.end = nowLocal();
+      App.dirty(); App.rerender(); window.scrollTo(0, 0);
+      if (ins.phase === 'photo' && !ins.blockPhoto && el.dataset.auto !== '0') { const f = $('#blockph input[type=file]'); if (f) try { f.click(); } catch {} }
+    },
+    idel: async () => { const lot = App.view.rec, st = App.view.st; if (!(await confirmBox('Delete this inspection and all its fish?', 'Delete', true))) return; lot.inspections.splice(st.edit, 1); delete st.edit; App.dirty(); App.rerender(); },
+  },
+};
+function bump(el) { if (navigator.vibrate) try { navigator.vibrate(15); } catch {} }
+function recordFish(lot, ins, st, fromInput) {
+  const counting = isCounting(ins) && st.sp !== 2;
+  if (counting) { toast('Count only now — tap good or a defect'); return; }
+  const w = num(st.buf);
+  if (st.sp === 0 && !st.cat) { toast('Tap good or the defect first'); return; }
+  if (!(w >= 1 && w <= 2000)) { toast('Enter the weight in grams'); return; }
+  const f = { s: st.sp, w }; if (st.sp === 0) f.c = st.cat; if (st.sp === 1 || st.sp === 3) f.n = spName(lot, st.sp);
+  ins.fish.push(f); st.buf = ''; st.refocus = !!fromInput; bump();
+  if (isCounting(ins) && weighedN(ins) === ins.weighN) toast(`${ins.weighN} fish weighed — now count only`);
+  App.dirty(); App.rerender();
+  if (f.s === 2) fmItemModal(f);
+}
+function fmItemModal(f) {
+  openModal({ title: `Foreign matter — ${f.w} g`, rec: { type: f.type || '', photo: f.photo || null, comment: f.comment || '' }, focus: false,
+    body: (r) => `${F.photo('photo', r, 'Photo of the foreign matter')}${F.choice('type', 'Type of foreign matter', r, FM_TYPES)}${F.text('type', 'or another type', r)}${F.area('comment', 'Comment', r)}`,
+    buttons: [['Save', 'fms', () => { Object.assign(f, Modal.rec); closeModal(); App.dirty(); App.rerender(); }, '']] });
+  const fi = $('#modal-root input[type=file]'); if (fi && !f.photo) try { fi.click(); } catch {}
+}
+function editFish(lot, ins, i) {
+  const f = ins.fish[i];
+  if (f.s === 2) { openModal({ title: `Foreign matter #${i + 1}`, rec: { ...f }, body: (r) => `${F.num('w', 'Weight (g)', r)}${F.photo('photo', r, 'Photo')}${F.select('type', 'Type', r, FM_TYPES)}${F.area('comment', 'Comment', r)}`, buttons: [['Delete', 'fd', () => { ins.fish.splice(i, 1); closeModal(); App.dirty(); App.rerender(); }, 'danger'], ['Save', 'fs', () => { Object.assign(f, Modal.rec, { w: num(Modal.rec.w) }); closeModal(); App.dirty(); App.rerender(); }, '']] }); return; }
+  const cats = [...inspCats(lot, ins.type), { k: 'ok', l: 'Good' }];
+  openModal({ title: `Fish #${i + 1}`, rec: { s: String(f.s), c: f.c || '', w: f.w ?? null },
+    body: (r) => `<div class="f"><span>Species</span>${F.seg('s', r, [['0', lotSpecies(lot, 0)], ['1', spName(lot, 1)], ['3', spName(lot, 3)]])}</div>${r.s === '0' ? `<label class="f"><span>Good or defect</span><select data-bind="c">${cats.map((d) => `<option value="${d.k}" ${r.c === d.k ? 'selected' : ''}>${esc(d.l)}</option>`).join('')}</select></label>` : ''}${F.num('w', 'Weight (g) — empty if counted only', r)}`,
+    buttons: [['Delete', 'fd', () => { ins.fish.splice(i, 1); closeModal(); App.dirty(); App.rerender(); }, 'danger'], ['Save', 'fs', () => { const r = Modal.rec; f.s = +r.s; f.w = num(r.w); if (f.s === 0) f.c = r.c || 'ok'; else { delete f.c; f.n = spName(lot, f.s); } closeModal(); App.dirty(); App.rerender(); }, '']] });
+}
+
+function inspHead(ins, i, right = '') {
+  const lot = App.view?.rec || {};
+  return `<div class="ihead"><button class="iconbtn" data-act="iback" aria-label="Back">${I.back}</button><span class="ih-t"><b>${ins.type === 'defrost' ? 'Defrost' : 'Fresh'} #${i + 1}</b><small>${esc(lot.lotNumber || '')} · ${esc(spName(lot, 0))}</small></span>${right}</div>`;
+}
+function countView(lot, ins, st) {
+  const i = st.edit, x = inspStats(lot, ins), wn = weighedN(ins), counting = isCounting(ins);
+  const sp = st.sp ?? 0, cats = inspCats(lot, ins.type);
+  const label = `${esc(sp === 2 ? 'Foreign matter' : spName(lot, sp))}${sp === 0 ? '/' + (st.cat ? catLabel(st.cat) : '…') : ''}`;
+  const side0 = SP_ORDER.map((s) => `<button type="button" class="opt sp${s} ${sp === s ? 'on' : ''}" data-act="isp" data-i="${s}">${s ? `<img class="spi" src="assets/icons/c-${s === 2 ? 'fm' : 'os'}.png" alt="">` : ''}<span class="spt">${esc(s === 2 ? 'Foreign matter' : spName(lot, s)).toUpperCase()}<small>${s === 2 ? x.fm.length + ' item(s)' : x.sp[s] + ' fish'}</small></span></button>`).join('');
+  /* last 2 fish recorded, under the species list (tap one to correct it) */
+  const lastF = ins.fish.map((f, k) => [f, k]).slice(-2).reverse();
+  const recent = lastF.length ? `<div class="recent"><small>Last fish</small>${lastF.map(([f, k], n) => `<button type="button" class="rf ${n === 0 ? 'new' : ''}" data-act="iedit" data-i="${k}"><i style="background:${f.s === 0 ? CAT_COL[f.c] || '#999' : f.s === 2 ? '#14213D' : '#8a96ab'}"></i><b>${esc(f.s === 0 ? (f.c === 'ok' ? 'Good' : SHORT[f.c] || '?') : f.s === 2 ? 'FM' : (f.n || spName(lot, f.s)).slice(0, 8))}</b><span>${f.w != null ? f.w + ' g' : '–'}</span></button>`).join('')}<button type="button" class="editlast" data-act="iprev" ${ins.fish.length ? '' : 'disabled'}>↶ edit last</button></div>` : '';
+  const side = side0 + recent;
+  const strip = '';
+  let right;
+  if (!counting || sp === 2) right = keypad({ enter: 'Next ›' });
+  else if (sp === 0) right = `<div class="cntpanel"><b>Count only</b><span>Tap good or the defect below for each fish.</span><button class="btn light" data-act="imore">Weigh 10 more</button></div>`;
+  else right = `<div class="cntpanel"><b>${esc(spName(lot, sp))}</b><div class="row" style="gap:8px"><button class="btn light" style="flex:1;font-size:22px" data-act="iminus">−1</button><button class="btn" style="flex:2;font-size:22px" data-act="iplus">+1</button></div><span>${x.sp[sp]} counted</span></div>`;
+  const tiles = [{ k: 'ok', l: 'Good fish' }, ...cats];
+  /* criteria tiles: colour = rejection value (green for good, pale amber → deep red at 100 %) */
+  const bubbles = `<div class="ctiles n${tiles.length}">${tiles.map((d) => { const rej = d.k === 'ok' ? 0 : critSpec(d.k).rej, dark = d.k === 'ok' || rej >= 45; return `<div class="ct ${st.cat === d.k ? (sp === 0 ? 'sel' : 'sel dim') : ''} ${dark ? 'dark' : ''}" style="--bg:${rejColor(rej)};--ink:${d.k === 'ok' ? '#fff' : rejInk(rej)}"><button type="button" class="ct-b" aria-pressed="${st.cat === d.k}" aria-label="${esc(d.l)}" title="${esc(d.l)} · rejection ${fmt(rej, 0)}%" data-act="icat" data-k="${d.k}"><span class="ct-top"><b>${d.k === 'ok' ? 'OK' : SHORT[d.k] || ''}</b><em>${x.cnt[d.k] || 0}</em></span><img src="assets/icons/c-${d.k}.png" alt=""></button>${x.cnt[d.k] ? `<button type="button" class="ct-m" data-act="idec" data-k="${d.k}" aria-label="Remove one ${esc(d.l)}">−</button>` : ''}</div>`; }).join('')}</div>`;
+  return `<div class="insp count">${inspHead(ins, i, `<span class="ih-n"><b>${x.all}</b> fish</span><button type="button" class="ih-w ${counting ? 'done' : ''}" data-act="iwn">⚖ ${ins.weighN === 0 ? 'skip' : `${wn}/${ins.weighN}`}</button>`)}${strip}
+    <div class="dval"><span class="dv-l"><small>${counting && sp !== 2 ? 'Counting' : 'Weight'}</small><b>${label}</b></span><input id="iwt" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="${counting && sp !== 2 ? '—' : '0'}" value="${esc(st.buf || '')}" ${counting && sp !== 2 ? 'disabled' : ''} aria-label="Weight"><span class="unit">g</span></div>
+    <div class="kp2"><div class="side">${side}</div>${right}</div>
+    ${bubbles}
+    <div class="ifin"><button class="btn block" data-act="iphase" data-p="photo">Finish count ✓</button></div></div>`;
+}
+function weightsView(lot, ins, st) {
+  const x = inspStats(lot, ins), i = st.edit, K = inspKg(ins);
+  if (!ins.catKg && !ins.spKg) { ins.catKg = K.cat; ins.spKg = K.sp; }
+  const keys = ['ok', ...inspCats(lot, ins.type).map((d) => d.k)].filter((k) => x.cnt[k]);
+  const row = (k, path, v, sub, code, label, rej) => `<div class="wrow"><span class="ccode" style="background:${rejColor(rej)};color:${k === 'ok' ? '#fff' : rejInk(rej)}">${code}</span><img src="assets/icons/c-${k}.png" alt=""><span><b>${esc(label)}</b><small>${sub}</small></span><input inputmode="decimal" data-type="num" data-bind="${path}" value="${esc(v ?? '')}" placeholder="kg"></div>`;
+  const rows = keys.map((k) => { const c = critOf(k); return row(k, `inspections.${i}.catKg.${k}`, ins.catKg?.[k], `${x.cnt[k]} pcs`, c.code, c.l, critSpec(k).rej); }).join('');
+  const os = [1, 3].filter((s2) => x.sp[s2]).map((s2) => row('os', `inspections.${i}.spKg.${s2}`, ins.spKg?.[s2], `${x.sp[s2]} pcs`, 'OS', spName(lot, s2), critSpec('os').rej)).join('');
+  const fm = x.fm.length ? row('fm', `inspections.${i}.fmKg`, ins.fmKg, `${x.fm.length} item(s)`, 'FM', 'Foreign matter', critSpec('fm').rej) : '';
+  return `${inspHead(ins, i)}<div class="pad"><h3 style="margin:4px 0;color:var(--blue)">Weight per criterion <span class="small muted">(kg, optional)</span></h3>
+    <p class="hint">Weigh all the fish of each criterion together → calculation in % weight/weight (on ${ins.type === 'defrost' ? 'NTW' : 'NW'}). Leave empty → calculation in % pieces/pieces.</p>${rows || '<p class="muted">No fish counted.</p>'}${os}${fm}
+    <div class="row" style="margin-top:14px"><button class="btn light" data-act="iphase" data-p="photo">◀ Photos</button><button class="btn sp" data-act="iphase" data-p="final">Next: IW · ${ins.type === 'defrost' ? 'FW · NTW' : 'NW · drip test'}</button></div></div>`;
+}
+/* photo of the inspected block: good fish on one side, discrepancies grouped by category on the other */
+const BLOCK_SKETCH = `<svg viewBox="0 0 220 110" class="sketch" aria-hidden="true"><rect x="2" y="2" width="216" height="106" rx="8" fill="#f7f9fc" stroke="#9fb3d6" stroke-width="2"/><line x1="110" y1="8" x2="110" y2="102" stroke="#9fb3d6" stroke-dasharray="4 4"/>
+  ${[0, 1, 2, 3, 4].map((i) => `<path d="M14 ${20 + i * 17} c6 -6 30 -7 52 -4 l10 -5 l-2 7 l2 7 l-10 -5 c-22 3 -46 2 -52 0 z" fill="#c8e6c9" stroke="#2e9a47" stroke-width="1.5"/>`).join('')}
+  <text x="56" y="104" font-size="10" text-anchor="middle" fill="#2e9a47" font-weight="700">GOOD</text>
+  ${[['HD', 14], ['BB', 44], ['LD', 74]].map(([t, y]) => `<text x="120" y="${y + 6}" font-size="9" fill="#c0322b" font-weight="700">${t}</text><path d="M142 ${y} c5 -5 24 -6 40 -3 l8 -4 l-2 6 l2 6 l-8 -4 c-16 3 -35 2 -40 0 z" fill="#fbe1e1" stroke="#c0322b" stroke-width="1.5"/>`).join('')}
+  <text x="164" y="104" font-size="10" text-anchor="middle" fill="#c0322b" font-weight="700">DISCREPANCIES</text></svg>`;
+function photoView(lot, ins, st) {
+  const i = st.edit; ins.photos = ins.photos || [];
+  const extras = ins.photos.map((p, j) => (p && p.img ? `<div class="xph">${F.photo(`inspections.${i}.photos.${j}.img`, lot)}${F.area(`inspections.${i}.photos.${j}.comment`, `Comment — picture ${j + 1}`, lot, { cls: 'sp' })}</div>` : '')).join('');
+  return `${inspHead(ins, i)}<div class="pad">
+    <h3 style="margin:4px 0;color:var(--blue)">Photo of the inspected block</h3>
+    <p class="hint" style="margin-top:0">Arrange the fish: <b style="color:#2e9a47">good fish on one side</b>, <b style="color:#c0322b">discrepancies grouped by category</b> on the other side, then take the picture.</p>
+    ${BLOCK_SKETCH}
+    <div id="blockph" class="bigphoto">${F.photo(`inspections.${i}.blockPhoto`, lot, 'Block photo')}</div>
+    <h4 class="vh">Extra pictures</h4>${extras || '<p class="muted small">None yet.</p>'}
+    <div class="row" style="align-items:center;gap:8px">${F.photo(`inspections.${i}.photos.${ins.photos.length}.img`, lot, 'Add a picture')}</div>
+    <div class="row" style="margin-top:14px"><button class="btn light" data-act="iphase" data-p="count">◀ Back to count</button><button class="btn sp" data-act="iphase" data-p="weights">Next: weights ▶</button></div></div>`;
+}
+function finalView(lot, ins, st) {
+  const i = st.edit, D = ins.type === 'defrost', W = inspW(ins, lot);
+  /* move older single fields to IW / NW / FW / NTW */
+  if (ins.nw === undefined && ins.fw === undefined) { ins.nw = D ? null : W.NW; ins.fw = D ? W.FW : null; ins.ntw = W.NTW; }
+  return `${inspHead(ins, i)}<div class="pad"><h3 style="margin:4px 0;color:var(--blue)">Weights of the inspected block (kg)</h3>
+    <p class="hint">All optional. Missing values → default drip loss (${App.specs.dripDefault ?? 3}%) and default extra weight (${App.specs.extraDefault ?? 3}%).</p>
+    <div class="grid2"><div class="f iwinfo"><span>IW · Invoiced weight</span><b>${W.IW !== null ? fmt(W.IW, 2) + ' kg' : '–'}</b><small>${lotBlockKg(lot) ? `${fmt(lotBlockKg(lot), 2)} kg / block × ${Math.max(1, num(ins.nBlocks) || 1)}` : 'from Lot ID (not set)'}</small></div>${D ? F.num(`inspections.${i}.fw`, 'FW · Frozen weight', lot) : F.num(`inspections.${i}.nw`, 'NW · Net weight (fresh)', lot)}
+    ${D ? F.num(`inspections.${i}.ntw`, 'NTW · Net thawed weight', lot) : ''}</div>
+    ${D ? `<div class="grid2">${F.dt(`inspections.${i}.defrostStart`, 'Defrost start', lot)}${F.dt(`inspections.${i}.end`, 'Defrost end / weighing', lot)}</div>` : `<details class="card"><summary><b>Drip test on a frozen sample</b> <span class="small muted">(optional)</span></summary><div class="grid2">${F.num(`inspections.${i}.fw`, 'FW · Frozen weight', lot)}${F.num(`inspections.${i}.ntw`, 'NTW · Net thawed weight', lot)}</div></details>`}
+    <div data-calc="icalc"></div>
+    <div class="row" style="margin-top:10px"><button class="btn light" data-act="iphase" data-p="weights">◀ Back</button><button class="btn sp" data-act="iphase" data-p="done">Finish inspection</button></div></div>`;
+}
+QCS.inspection.calc = (lot, v) => { const ins = lot.inspections?.[v.st.edit]; if (!ins || ins.phase !== 'final') return {}; return { icalc: calcBlock(lot, ins) }; };
+function inspAnalysis(lot, ins, compact) {
+  const x = inspStats(lot, ins), ds = distStats(x.wT), t = num(ins.temp);
+  const grades = Object.entries(App.specs.sizes[fishSpecName(lot, lotSpecies(lot, 0))] || {}).map(([l, g]) => ({ l, a: g.wmin, b: g.wmax })).filter((g) => g.a != null && g.b != null);
+  const others = [1, 3].filter((s) => x.sp[s]).map((s) => `${esc(spName(lot, s))} <b>${x.sp[s]}</b>`);
+  const photos = [ins.blockPhoto, ...(ins.photos || []).map((p) => p?.img)].filter(Boolean);
+  const dist = x.wT.length ? `<h4 class="vh">Size distribution · ${esc(spName(lot, 0))} <small>cursors · grades · step</small></h4>${Charts.zone(ins.fish.filter((f) => f.s === 0 && num(f.w) !== null).map((f) => [num(f.w), f.c || 'ok']), { grades, key: `${lot.id}:${ins.id || ins.start}` })}
+    <div class="kvline small">${ds.n} weighed · avg <b>${fmt(ds.avg, 0)} g</b> · median ${fmt(ds.median, 0)} g · ${fmt(ds.min, 0)}–${fmt(ds.max, 0)} g · CV ${pct(ds.stdPct, 0)}</div>` : `<div class="kvline small muted">Size distribution by-passed (no fish weighed).</div>`;
+  return `${calcBlock(lot, ins)}
+    <div class="kvline small">${x.all} fish · temp. start <b>${t === null ? '–' : fmt(t, 1) + ' °C'}</b> · ${others.join(' · ') || 'no other species'} · ${x.fm.length ? `${ragBadge('r')}foreign matter <b>${x.fm.length}</b> (${x.fm.map((f) => esc(f.type || '?')).join(', ')})` : 'no foreign matter'}</div>
+    ${compact ? '' : dist}
+    ${photos.length ? `<div class="pstrip">${photos.map((src) => `<img src="${src}" alt="">`).join('')}</div>` : ''}`;
+}
+function analysisView(lot, ins, st) {
+  return `${inspHead(ins, st.edit)}<div class="pad">${inspAnalysis(lot, ins)}
+    <div class="chips iacts"><button class="chip" data-act="iphase" data-p="count">Continue counting</button><button class="chip" data-act="iphase" data-p="photo" data-auto="0">Photos</button><button class="chip" data-act="iphase" data-p="weights">Weights (kg)</button>${ins.type === 'defrost' ? '<button class="chip" data-act="iphase" data-p="final">Defrosted weight</button>' : ''}<button class="chip danger-t" data-act="idel">Delete</button></div></div>`;
+}
