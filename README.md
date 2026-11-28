@@ -191,3 +191,8 @@ V#.## = major . build (+0.01 per delivered build). History: V1.00–V1.05 (Justi
 - Inspector signature on the lot status page (finger signature, name and time added automatically); shown in the lot report and the PDF. QC inspector / QA manager lines removed.
 - Lot report: when the lot has no status yet, a floating decision bar (Accepted / Cond. accepted / Rejected) sets the status and opens the lot status page.
 - Bigger pictures: main block photo full width in the report; in the PDF a large block photo (up to 283x212 pt) with the other photos, comments and signature beside it, still one A4 page.
+
+## v4.15
+- Lot decision bar now stays fixed at the bottom while scrolling the lot report (attached to the page, inline styles).
+- Non-conformance: Yes = red, No = green.
+- Signature: smooth continuous drawing with the finger; the page no longer scrolls while signing (touch-action none, touchmove blocked, coalesced points); inline styles.

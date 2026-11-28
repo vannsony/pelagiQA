@@ -1,6 +1,6 @@
 {
-  "name": "DENIS QA — Maison Denis",
-  "short_name": "DENIS QA",
+  "name": "pelagiQA — Maison Denis",
+  "short_name": "pelagiQA",
   "description": "Quality control and cold chain storage",
   "start_url": "./index.html",
   "scope": "./",

@@ -1,5 +1,5 @@
 /* DENIS QA service worker — caches the app shell so the app opens and works offline. */
-const VERSION = 'denis-qa-V4.11';
+const VERSION = 'pelagiqa-v4.15';
 const SHELL = [
   './', './index.html', './app.css', './manifest.webmanifest',
   './js/core.js', './js/ui.js', './js/charts.js', './js/qc.js', './js/inspection.js', './js/calc.js', './assets/icons/c-ok.png','./assets/icons/c-hd.png','./assets/icons/c-bb.png','./assets/icons/c-lbb.png','./assets/icons/c-soft.png','./assets/icons/c-ox.png','./assets/icons/c-ld.png','./assets/icons/c-mash.png','./assets/icons/c-brk.png','./assets/icons/c-fb.png','./assets/icons/c-os.png','./assets/icons/c-fm.png', './js/belly.js', './js/reports.js', './js/send.js', './js/pdf.js', './js/cold.js', './js/picker.js', './js/admin.js', './js/main.js',
@@ -15,7 +15,7 @@ const SHELL = [
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {

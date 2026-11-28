@@ -1,7 +1,7 @@
 /* DENIS QA — core: storage, routing, binding, dialogs, shared widgets */
 'use strict';
 const APP_NAME = 'pelagiQA';
-const APP_VERSION = 'v4.14';
+const APP_VERSION = 'v4.15';
 
 /* ================= utilities ================= */
 /* single-file build: images are embedded in window.ASSETS and swapped in after each render */
@@ -374,7 +374,7 @@ const App = {
   back(r) { this.go(r); },
   async render() {
     await this.flush(); /* save pending edits before the next screen reads the record */
-    closeModal(); closePop();
+    closeModal(); closePop(); document.getElementById('floatbar')?.remove();
     const r = location.hash.slice(1) || 'home';
     if (r !== this.cur) { this.prev = this.cur; this.cur = r; }
     if (!FEATURES.login && (r === 'login' || r === 'setup' || r === 'password')) { location.replace('#home'); return; }
@@ -495,9 +495,10 @@ const F = {
   },
   check(path, label, rec, o = {}) { return `<label class="toggle ${o.cls || ''}"><input type="checkbox" data-bind="${path}" ${get(rec, path) ? 'checked' : ''} ${o.rerender ? 'data-rerender="1"' : ''}><span>${esc(label)}</span></label>`; },
   /* segmented yes/no or options; clicking sets value and rerenders */
-  seg(path, rec, opts) {
+  seg(path, rec, opts, o = {}) {
     const v = get(rec, path);
-    return `<div class="seg">${opts.map(([val, lab]) => `<button type="button" class="${String(v) === String(val) ? 'on' : ''}" data-act="setv" data-path="${path}" data-val="${esc(val)}">${esc(lab)}</button>`).join('')}</div>`;
+    /* o.colors: colour of the selected button per value (inline, e.g. non-conformance: yes = red, no = green) */
+    return `<div class="seg">${opts.map(([val, lab]) => { const on = String(v) === String(val), c = on && o.colors?.[val]; return `<button type="button" class="${on ? 'on' : ''}" ${c ? `style="background:${c}!important;color:#fff!important"` : ''} data-act="setv" data-path="${path}" data-val="${esc(val)}">${esc(lab)}</button>`; }).join('')}</div>`;
   },
   yesno(path, rec) { return F.seg(path, rec, [['yes', 'Yes'], ['no', 'No']]); },
   status(path, rec) {
