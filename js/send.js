@@ -28,7 +28,7 @@ function lotJson(lot, o = {}) {
   const grades = (l) => Object.entries(App.specs.sizes[fishSpecName(l, lotSpecies(l, 0))] || {});
   const b = bellyStats(lot);
   const data = {
-    app: 'DENIS QA', format: 'lot-inspection', formatVersion: 1, exported: new Date().toISOString(), exportedBy: fullName(App.user),
+    app: 'DENIS QA', appVersion: APP_VERSION, format: 'lot-inspection', formatVersion: 1, exported: new Date().toISOString(), exportedBy: fullName(App.user),
     lot: {
       id: lot.id, lotNumber: lot.lotNumber || null, productionDate: lot.productionDate || null,
       producer: lot.lotId?.producer || null, fishType: lot.lotId?.fishType || null, productType: lot.lotId?.productType || null,

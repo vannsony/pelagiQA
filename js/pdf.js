@@ -88,7 +88,7 @@ async function pdfBuild(page, attach, title) {
   const ab = new TextEncoder().encode(attach.text);
   obj(attBase, await stream(`/Type /EmbeddedFile /Subtype /application#2Fjson /Params << /Size ${ab.length} /ModDate (${pd}) >>`, ab));
   obj(attBase + 1, `<< /Type /Filespec /F (${pdfStr(attach.name)}) /UF (${pdfStr(attach.name)}) /EF << /F ${attBase} 0 R >> /Desc (Lot inspection data, JSON) /AFRelationship /Data >>`);
-  obj(attBase + 2, `<< /Title (${pdfStr(title)}) /Author (DENIS QA) /Producer (DENIS QA) /CreationDate (${pd}) >>`);
+  obj(attBase + 2, `<< /Title (${pdfStr(title)}) /Author (DENIS QA) /Producer (DENIS QA ${APP_VERSION}) /CreationDate (${pd}) >>`);
   const n = attBase + 3, xref = len;
   put(`xref\n0 ${n}\n0000000000 65535 f \n`); for (let i = 1; i < n; i++) put(`${String(offs[i]).padStart(10, '0')} 00000 n \n`);
   put(`trailer\n<< /Size ${n} /Root 1 0 R /Info ${attBase + 2} 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
@@ -222,7 +222,7 @@ async function lotPdf(lot) {
   P.line(M, sy, M + 200, sy, '#94A3B8'); P.line(PDFW - M - 200, sy, PDFW - M, sy, '#94A3B8');
   P.text(M, sy + 9, 'QC inspector', 7, { color: '#6B7A93' }); P.text(PDFW - M - 200, sy + 9, 'QA manager', 7, { color: '#6B7A93' });
   const data = lotJson(lot, { photos: false });
-  P.text(PDFW / 2, PDFH - M + 6, `DENIS QA · data attached in this PDF: ${data.fileName}`, 6, { align: 'c', color: '#6B7A93' });
+  P.text(PDFW / 2, PDFH - M + 6, `DENIS QA ${APP_VERSION} · data attached in this PDF: ${data.fileName}`, 6, { align: 'c', color: '#6B7A93' });
   const blob = await pdfBuild(P, { name: data.fileName, text: JSON.stringify(data, null, 1) }, `Lot ${lot.lotNumber || ''} - inspection report`);
   return { blob, name: `DENIS_QA_${(lot.lotNumber || lot.id).replace(/[^\w.-]+/g, '_')}_${today()}.pdf` };
 }

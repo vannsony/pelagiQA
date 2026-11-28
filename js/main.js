@@ -98,6 +98,7 @@ App.route(/^home$/, async () => {
       </div>
       ${!qc && !cli && !App.can('coldChain') && !u.admin ? '<p class="empty">No section is enabled for your account yet. Ask your administrator for access.</p>' : ''}
       ${App.installPrompt ? '<button class="btn light block" data-act="install">Install the app on this phone</button>' : ''}
+      <p class="appver">DENIS QA ${APP_VERSION}</p>
       </div>
       ${qc && App.can('newLot', true) ? `<div class="dock"><button class="btn block big" data-act="go" data-to="qc-new">${LI.plus} New lot</button></div>` : ''}</div>`,
     actions: {
