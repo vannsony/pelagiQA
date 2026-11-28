@@ -268,11 +268,9 @@ async function blockCamera(lot, ins) {
   root.innerHTML = `<div class="gc-stage"><div class="gc-box"><video playsinline muted autoplay></video>
       <div class="gc-zone l"><span>GOOD FISH</span></div><div class="gc-zone r"><span>DISCREPANCIES</span></div><div class="gc-tags"></div></div></div>
     <div class="gc-panel"><button type="button" class="gc-x" aria-label="Close">✕</button>
-      <div class="gc-hint">Drag each tag onto its pile</div>
+      <div class="gc-hint">Drag each tag onto its pile, then shoot. Works upright or sideways.</div>
       <div class="gc-list">${tags.map((t) => `<button type="button" class="gc-chip" data-id="${t.id}" style="--c:${t.c}"><b>${esc(t.code)}</b><span>${t.n}</span>${t.l ? `<small>${esc(t.l)}</small>` : ''}</button>`).join('')}</div>
-      <button type="button" class="gc-shot" aria-label="Take the picture"></button>
-      <button type="button" class="gc-lib">Library</button></div>
-    <div class="gcam-rot">Turn the phone sideways ⟲</div>`;
+      <div class="gc-foot"><button type="button" class="gc-lib">Library</button><button type="button" class="gc-shot" aria-label="Take the picture"></button><span></span></div></div>`;
   document.body.appendChild(root);
   const box = root.querySelector('.gc-box'), layer = root.querySelector('.gc-tags');
   const drawTags = () => {
@@ -300,7 +298,6 @@ async function blockCamera(lot, ins) {
   const close = async () => { try { stream && stream.getTracks().forEach((t) => t.stop()); } catch {} try { screen.orientation?.unlock?.(); } catch {} try { if (document.fullscreenElement) await document.exitFullscreen(); } catch {} root.remove(); };
   root.querySelector('.gc-x').onclick = close;
   root.querySelector('.gc-lib').onclick = async () => { await close(); fallback(); };
-  try { await root.requestFullscreen?.(); await screen.orientation?.lock?.('landscape'); } catch {}
   try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false }); }
   catch (e) { await close(); toast('Camera not allowed — choose from the library'); return fallback(); }
   const v = root.querySelector('video'); v.srcObject = stream; try { await v.play(); } catch {}

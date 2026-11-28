@@ -1165,3 +1165,55 @@ pre.code{background:#0F2A5C;color:#e8eefc;padding:10px;border-radius:10px;font-s
 .brleg{display:flex;flex-wrap:wrap;gap:4px 12px;padding:6px 16px 0;font-size:12px;color:var(--ink-2)}
 .brleg i{display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--c);margin-right:4px;vertical-align:-1px}.brleg small{color:var(--ink-3)}
 .opt-tag{font-size:11px;color:var(--ink-3);font-weight:500}
+/* v4.8 – block camera with draggable category tags */
+.gcam{display:flex;flex-direction:row;touch-action:none;user-select:none;-webkit-user-select:none}
+.gc-stage{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;padding:8px;background:#000}
+.gc-box{position:relative;aspect-ratio:4/3;max-width:100%;max-height:100%;height:100%;overflow:hidden;border-radius:8px;background:#111}
+.gc-box video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.gc-zone{position:absolute;top:3%;bottom:3%;width:45.5%;border:2.5px dashed;border-radius:10px;pointer-events:none;display:flex;justify-content:center}
+.gc-zone span{font-weight:800;font-size:13px;letter-spacing:.06em;margin-top:6px;text-shadow:0 1px 3px rgba(0,0,0,.8)}
+.gc-zone.l{left:2%;border-color:#22C55E;background:rgba(34,197,94,.08);color:#86EFAC}.gc-zone.r{right:2%;border-color:#F43F5E;background:rgba(244,63,94,.06);color:#FDA4AF}
+.gc-tags{position:absolute;inset:0}
+.gc-tag{position:absolute;transform:translate(-50%,-50%);background:var(--c);color:#fff;border:2px solid #fff;border-radius:8px;padding:4px 9px;font-size:14px;font-weight:700;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.45);touch-action:none;cursor:grab}
+.gc-tag b{margin-right:5px}
+.gc-tag.ghost{position:fixed;z-index:3;pointer-events:none;opacity:.92;transform:translate(-50%,-120%)}
+.gc-panel{width:128px;flex:none;display:flex;flex-direction:column;gap:8px;padding:10px 8px;background:#0F2A5C;color:#fff;position:relative}
+.gc-x{align-self:flex-end;width:40px;height:40px;border-radius:50%;border:0;background:rgba(255,255,255,.15);color:#fff;font-size:18px}
+.gc-hint{font-size:11px;opacity:.8;line-height:1.25}
+.gc-list{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:6px}
+.gc-chip{display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px 6px;background:#fff;color:#14213D;border:0;border-left:6px solid var(--c);border-radius:8px;padding:7px 8px;font:inherit;text-align:left;touch-action:none;cursor:grab}
+.gc-chip b{font-size:14px;font-weight:800;color:var(--c)}.gc-chip span{font-weight:700;font-size:14px}.gc-chip small{grid-column:1/3;font-size:10px;color:#6B7A93}
+.gc-chip.placed{opacity:.45}
+.gc-shot{align-self:center;width:66px;height:66px;flex:none;border-radius:50%;border:5px solid #fff;background:#fff;box-shadow:inset 0 0 0 4px #0F2A5C}
+.gc-lib{border:1.5px solid rgba(255,255,255,.6);background:transparent;color:#fff;border-radius:8px;padding:6px;font:inherit;font-size:12px}
+@media (orientation:portrait){.gcam{flex-direction:column}.gc-box{height:auto;width:100%}.gc-panel{width:auto;flex-direction:row;flex-wrap:wrap;align-items:center}.gc-list{flex-direction:row;overflow-x:auto;flex:1 1 100%;order:3}.gc-hint{flex:1}.gc-shot{order:4}.gc-x{order:5;align-self:center}.gc-lib{order:6}}
+/* v4.9 – NTW highlighted at the end of a defrost inspection */
+.ntwbox{border-radius:14px;padding:12px 14px;margin:8px 0 12px;border:2.5px solid}
+.ntwbox.todo{border-color:#F59E0B;background:#FFFBEB;animation:ntwp 1.6s ease-in-out 3}
+.ntwbox.done{border-color:#16A34A;background:#ECFDF3}
+@keyframes ntwp{50%{box-shadow:0 0 0 6px rgba(245,158,11,.25)}}
+.ntw-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:6px}.ntw-h b{font-size:16px;color:#0F2A5C}
+.ntwbox.todo .ntw-h span{color:#B45309;font-weight:700;font-size:12px}.ntwbox.done .ntw-h span{color:#166534;font-weight:700;font-size:12px}
+.ntwbox .ntwf{margin:0}.ntwbox .ntwf>span{display:none}
+.ntwbox .ntwf input{height:64px!important;font-size:34px!important;font-weight:800;text-align:center;border:2px solid #0F2A5C!important;border-radius:12px!important;background:#fff!important}
+.ntwbox small{display:block;margin-top:6px;font-size:12px;color:#6B7A93}
+.appver{text-align:center;font-size:11px;color:var(--ink-3);margin:18px 0 90px}
+/* V4.11 – block camera works in portrait (rotation lock on) and landscape, no "turn the phone" block */
+.gcam-rot{display:none!important}
+.gc-foot{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.gc-foot .gc-shot{margin:0}
+.gc-foot span{width:52px}
+.gc-lib{width:52px}
+@media (orientation:portrait){
+  .gcam{flex-direction:column!important}
+  .gc-stage{flex:none!important;padding:6px!important;height:auto!important}
+  .gc-box{width:100%!important;height:auto!important;max-height:none!important}
+  .gc-panel{flex:1 1 auto!important;width:auto!important;min-height:0;flex-direction:column!important;flex-wrap:nowrap!important;align-items:stretch!important;padding:8px 10px calc(10px + env(safe-area-inset-bottom))!important}
+  .gc-x{position:absolute;top:-52px;right:12px;order:0!important;background:rgba(0,0,0,.55)!important}
+  .gc-hint{flex:none!important;order:0!important}
+  .gc-list{order:0!important;flex:1 1 auto!important;display:grid!important;grid-template-columns:repeat(3,1fr);grid-auto-rows:min-content;align-content:start;overflow:auto!important}
+  .gc-foot{order:0!important}
+  .gc-shot{order:0!important;width:72px!important;height:72px!important}
+}
+.gc-foot .gc-lib{order:0!important}
+@media (orientation:portrait){.gc-x{position:fixed!important;top:12px!important;right:12px!important;z-index:2}}

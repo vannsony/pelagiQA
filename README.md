@@ -1,10 +1,10 @@
 # DENIS QA — Progressive Web App
 
-**v2.1** — Belly resistance tab (0–15 for 10 fish: average, median, std). Freezing and size allocation hidden. Lot ID: producer, fish type, product type, boat, artisanal/industrial, quantity — choices as buttons. Inspection: fish temperature at start; after Finish count, photo of the arranged block + extra pictures with comments. Size specs are weight only (Sardine cut ranges, Mackerel 120–450 g).
+**V2.01** — Belly resistance tab (0–15 for 10 fish: average, median, std). Freezing and size allocation hidden. Lot ID: producer, fish type, product type, boat, artisanal/industrial, quantity — choices as buttons. Inspection: fish temperature at start; after Finish count, photo of the arranged block + extra pictures with comments. Size specs are weight only (Sardine cut ranges, Mackerel 120–450 g).
 
-**v2.0** — New **Inspection** tab (fresh or defrost): defect count and weight distribution in one pass (species left, keypad right, good/defect bubbles below; after N weighed fish (default 30) counting only; optional weight per category; defrosted weight at the end). Parasites, histamine and the old Distribution / Online QC / Defrost tabs are switched off (`FEATURES` in `js/core.js`); old data still shows in reports.
+**V2.00** — New **Inspection** tab (fresh or defrost): defect count and weight distribution in one pass (species left, keypad right, good/defect bubbles below; after N weighed fish (default 30) counting only; optional weight per category; defrosted weight at the end). Parasites, histamine and the old Distribution / Online QC / Defrost tabs are switched off (`FEATURES` in `js/core.js`); old data still shows in reports.
 
-**v1.1** — Container loading inspection is switched off for now (`FEATURES.cli` in `js/core.js`; `js/cli.js` is kept for later). Thawing is now called Defrost. All date and time fields use an Android-style clock picker that opens on the current time.
+**V1.01** — Container loading inspection is switched off for now (`FEATURES.cli` in `js/core.js`; `js/cli.js` is kept for later). Thawing is now called Defrost. All date and time fields use an Android-style clock picker that opens on the current time.
 
 This app was built from the two Justinmind prototypes, `project_App_mockup_version_23.vp` and `Account_management_prototype_version_4.vp`. It is plain HTML, CSS and JavaScript, so there is no build step and nothing extra to install.
 
@@ -59,7 +59,7 @@ All data is stored **on the device**, in the browser's IndexedDB. Photos are com
 | `js/core.js` | Storage, routing, forms, dialogs, authentication, default specs |
 | `js/qc.js` | Quality control: Lot ID, fish assessment, parasite, distribution, online QC, freezing, thawing, size allocation & status, lot summary, lot report, online specs |
 | `js/cold.js` | Cold chain storage |
-| `js/cli.js` | Container loading inspection (switched off in v1.1, not loaded) |
+| `js/cli.js` | Container loading inspection (switched off in V1.01, not loaded) |
 | `js/picker.js` | Android-style date & time picker |
 | `js/reports.js` | Visual reports: lot dashboard (scorecard, Pareto, trends, producers), visual lot report |
 | `js/admin.js` | Account management web pages (users, access, online specs) |
@@ -81,85 +81,102 @@ All data is stored **on the device**, in the browser's IndexedDB. Photos are com
 | INSPECTION SUMMARY | Inspection summary and CICL report |
 | Account management, screens 1–3 | Account management (Welcome, users table, user form, online specs) |
 
-## v3.0 — New phone-first design
+## V3.00 — New phone-first design
 - Clean white app bar, line icons, Maison Denis blue (#2567CF) and the ĐENIS wordmark.
 - Large 52 px controls, bottom-docked primary action, thumb-reach tab bar.
 - Home: greeting, continue-where-you-left-off card, module cards.
 - Inspection count is full screen (tab bar hidden); defect tiles with code, name and count.
 - Lot ID: lot number and date now inside the Lot card.
 
-## v3.1
+## V3.01
 - Inspection: the separate Next fish button is gone; the green Next key on the keypad records the fish. "Edit last" moved under the species list.
 
-## v3.2
+## V3.02
 - Cut-fish defects (OC, GC, FwG, T, T<1) removed from inspection and online specs (FEATURES.cutDefects=false brings them back).
 - Oxidation (O2) added to fresh inspections.
 - Defect tiles show the fish drawings again.
 
-## v3.3
+## V3.03
 - Belly resistance chart is now a histogram: X = resistance value 0–15, Y = number of fish (app and lot report).
 
-## v3.4
+## V3.04
 - No sign-in for now (FEATURES.login=false): the app opens straight on Home. Menu > Inspector name sets the name on records. Set login to true to bring back users and passwords.
 
-## v3.5
+## V3.05
 - Photos: Camera button (opens the camera directly) + Library button, everywhere.
 - Cold storage: producer, cold store ID, location (no storage name); full-screen entry saved as you type; temperatures with a ready minus sign.
 - Inspection results condensed: 4 key tiles, defects found only, size-zone tool (two cursors or tap a grade -> % of fish in the zone).
 - Lot summary rebuilt: filter chips, 4 key tiles, top 5 defects, one card per lot, producers table.
 - Lot report reduced to essentials (key figures, inspections, assessment, belly, comments). Duplicate / delete lot moved to the lot More menu.
 
-## v3.6
+## V3.06
 - All photos stored at VGA (640x480, 480x640 portrait).
 - Fish types: Sardine, Mackerel, Indian mackerel (uses the mackerel weight spec).
 
-## v3.7
+## V3.07
 - Automatic sending of the lot data (JSON) when the lot status is set: POST to a cloud web-app URL (Google Apps Script code for a Drive folder included; offline queue), then the share sheet (WhatsApp, Drive, e-mail). Home > Automatic sending. Also lot More > Send lot data.
 
-## v3.7.1
+## V3.08 (was V3.07.1)
 - The file shared to WhatsApp always holds the complete lot (full record + readable summary) and every picture (stored once in "photos", referenced as photo:N).
 - Lot summary ⋮ > Send these lots: one JSON with all filtered lots and pictures.
 
-## v3.8
+## V3.09
 - Every open text field (except lot numbers, comments, names and passwords) remembers previous entries and proposes the last 6 as buttons under the field. Producers are shared between lots and cold storage. Learns from existing data on first start.
 
-## v3.9
+## V3.10
 - Online specs: cold chain storage max fish temperature (-18 °C) and drip loss only; one border value per defect (HG/T column, reefer min temperature, net thawed and guts removed).
 - Inspection results: stacked size distribution of the target fish (good fish green at the bottom, defects above), step 1-50 g, axis from lightest to heaviest fish, with the zone cursors and grade buttons.
 - Target fish follows the Lot ID fish type; for a mackerel lot the 1st other species is sardine.
 - Count screen: weight ribbon removed; last 2 fish shown under Foreign matter (tap to correct), small "edit last"; icons on other species and foreign matter.
 
-## v4.0 — calculation sheet
+## V4.00 — calculation sheet
 - Criteria OK, HD, BB, LBB, S, O2, LD, M, BRK, FB, OS, FM with the sheet icons, descriptions, rejection values (% unusable) and border values; default drip loss 3% and default extra weight 3% in online specs.
 - Inputs per inspection: IW, NW (fresh), FW and NTW (defrost, or optional drip test on fresh), weights per criterion in kg.
 - Calculation (js/calc.js): % pc/pc when only pieces are counted, % w/w on NW (fresh) or NTW (defrost) when every criterion with fish is weighed. Unusable = sum share x rejection value; usable = 1 - unusable; DL = 1 - NTW/FW or default; extra weight = NW/IW - 1 (fresh), NTW/IW - 1 (defrost) or default; recovery = usable x (1 - DL) x (1 + extra). Pre-classified rejected above a border value. Verified against the sheet example (95.00 / 93.65 / 97.13 / 95.68 %).
 - Size distribution can be skipped or set to 10-100 fish at start, and changed during the count.
 - Count screen fits one phone page: single header, criteria tiles coloured by rejection value (deep red = 100%).
 
-## v4.1
+## V4.01
 - IW is no longer typed in the inspection: it comes from Lot ID (invoiced weight/unit ÷ blocks per unit, e.g. 20 kg carton with 2 blocks = 10 kg/block) × blocks inspected (1-4, chosen at start).
 
-## v4.2
+## V4.02
 - Recurrent values as buttons for text and number fields (invoiced weight/unit with built-in 10/12/12.5/15/20 kg, units, fish temperature, NW/FW/NTW, cold room temperatures, producers, boats, cold store, location, other species, foreign matter types). Custom buttons: long press -> red "Delete?" -> tap to delete. Built-in buttons (dashed) stay.
 - Other species and foreign matter type chosen with buttons instead of drop-down lists.
 
-## v4.3
+## V4.03
 - Count screen rebuilt on one aligned grid (same 10 px edges, same gaps), max 480 px wide on tablets.
 - Criteria tiles: light tint + crisp border by rejection value (green OK, yellow <15%, orange <60%, rose-red 100%); selected tile solid with white drawing.
 - Criterion icons from the calculation sheet normalised to one 200x80 canvas (same fish length, bottom-aligned).
 - Records button: list of every fish (newest first, filters All / Defects / Weighed / Other species / Foreign matter); tap to change species, criterion (buttons with icons) or weight, or delete.
 
-## v4.4
+## V4.04
 - Block photo: guided camera in landscape (full screen, tries to lock landscape) with a watermark: good fish zone on the left, discrepancy zones on the right, one slot per category found in the count (with its number). Photo saved VGA 640x480 landscape with a caption strip (lot, type, date, good/total). Library fallback when the camera is not available.
 
-## v4.5
+## V4.05
 - Lot report condensed: key tiles, consolidated defects (w/w reference + pc/pc, weighted by sample mass) as a composition bar and one-line bullet bars against the border value, coloured over / close / under border (or impact on usable when no border); inspections as compact rows; one size distribution for all inspections; assessment as score chips + feed 100% stacked bar; belly in one line + histogram; photos strip. Time-temperature chain removed.
 
-## v4.6
+## V4.06
 - Lot report defects as an unusable-fish Pareto (points of usable lost per criterion, cumulative %, border status ▲/◆).
 - Belly resistance named BR / Belly resistance everywhere (tab, tiles, summary).
 
-## v4.7
+## V4.07
 - BR zones in online specs (weak <4, OK 4-7, good 7-10, excellent >=10, editable); BR grid, fish strip, histogram, zone bar and report coloured by zone; last BR button is ">= 15".
 - "WR weight specs per cut type"; product type buttons WR / HG / HGT (older lots converted); boat and fishing marked optional.
 - PDF (A4): one page with all inspection info, vector charts, up to 4 photos (VGA JPEG q0.6), JSON attached inside the PDF (no picture data in it), compressed streams - about 20-150 kB. Lot report "PDF (A4)" and lot More > PDF report.
+
+## V4.08
+- Block photo camera: 4:3 preview = saved picture; good fish / discrepancies zones; one tag per category found (GOOD, HD, BB..., OS, FM with counts) listed on the right, dragged onto its pile (drag back out to remove); tags are written on the photo and saved as blockTags (relative x/y) in the data.
+
+## V4.09
+- Block photo tags always start in the list (no reuse of the previous positions).
+- Defrost final step: NTW in a large highlighted box (amber "to fill in", green when recorded); Finish asks for confirmation if NTW is empty.
+
+## V4.10
+- Fix: start sheet of an inspection failed to open in V4.09.
+- App version shown as V#.## (About, home, PDF footer, JSON) and in the file names.
+
+### Version numbering
+V#.## = major . build (+0.01 per delivered build). History: V1.00–V1.05 (Justinmind conversion), V2.00–V2.01 (inspection tab, belly resistance), V3.00–V3.10 (phone-first redesign … size distribution), V4.00–V4.10 (calculation sheet … NTW step).
+
+## V4.11
+- Fix: block photo camera no longer needs the phone turned sideways (works with rotation lock on). Portrait: 4:3 picture on top, tags in a 3-column grid, shutter at the bottom; landscape: tags on the right. No fullscreen / orientation lock.
