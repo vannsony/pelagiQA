@@ -114,7 +114,7 @@ const DB = (() => {
 /* ================= reference data ================= */
 const REF = {
   fishTypes: ['Sardine', 'Mackerel', 'Indian mackerel'],
-  productTypes: ['Whole Round (WR)', 'Headed & Gutted (HG)', 'Headed Gutted & Tailed (HGT)'],
+  productTypes: ['WR', 'HG', 'HGT'],
   fishingTypes: ['Artisanal', 'Industrial'],
   fishingTechniques: ['Purse seining', 'Pelagic trawling', 'Set netting', 'Other'],
   unitTypes: ['Block', 'Tote', 'Carton', 'Other'],
@@ -355,6 +355,7 @@ function defaultSpecs() {
     discrepancies: Object.fromEntries(Object.entries(disc).map(([k, v]) => [k, { reject: v[0], hgt: v[1], wr: v[2] }])),
     sizes: { Sardine: sardine(), Mackerel: { 'MACKEREL': { wmin: 120, wmax: 450 } } }, sizesV: 2,
     fishTempMax: -18, coldV: 1,
+    br: { ok: 4, good: 7, exc: 10 },
     crit: Object.fromEntries(CRIT.map((c) => [c.k, { rej: c.rej, border: c.border }])), dripDefault: 3, extraDefault: 3,
     inspWeighN: 30,
     /* report thresholds (visual management): std = in spec, border = warning limit */

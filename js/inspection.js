@@ -103,12 +103,14 @@ QCS.inspection = {
     iwn: () => { const ins = App.view.rec.inspections[App.view.st.edit], wn = weighedN(ins), set = (n) => { ins.weighN = Math.max(wn, n); App.dirty(); App.rerender(); };
       openPop([{ label: `Size distribution: ${wn} weighed of ${ins.weighN}`, fn: () => {} }, { label: 'Stop weighing now — count only', fn: () => set(wn) }, { label: '+10 fish to weigh', fn: () => set(ins.weighN + 10) }, { label: '−10 fish to weigh', fn: () => set(ins.weighN - 10) }, { label: 'Weigh every fish', fn: () => set(9999) }]); },
     imore: () => { const ins = App.view.rec.inspections[App.view.st.edit]; ins.weighN = weighedN(ins) + 10; App.dirty(); App.rerender(); toast('Weigh 10 more fish'); },
+    icam: () => blockCamera(App.view.rec, App.view.rec.inspections[App.view.st.edit]),
+    irecs: () => { const lot = App.view.rec; recordsModal(lot, lot.inspections[App.view.st.edit]); },
     iprev: () => { const lot = App.view.rec, ins = lot.inspections[App.view.st.edit]; if (ins.fish.length) editFish(lot, ins, ins.fish.length - 1); },
     iedit: (el) => { const lot = App.view.rec, ins = lot.inspections[App.view.st.edit]; editFish(lot, ins, +el.dataset.i); },
     iphase: (el) => {
       const ins = App.view.rec.inspections[App.view.st.edit]; ins.phase = el.dataset.p; if (ins.phase === 'final' && !ins.end) ins.end = nowLocal(); if (ins.phase === 'done' && !ins.end) ins.end = nowLocal();
       App.dirty(); App.rerender(); window.scrollTo(0, 0);
-      if (ins.phase === 'photo' && !ins.blockPhoto && el.dataset.auto !== '0') { const f = $('#blockph input[type=file]'); if (f) try { f.click(); } catch {} }
+      if (ins.phase === 'photo' && !ins.blockPhoto && el.dataset.auto !== '0') blockCamera(App.view.rec, ins);
     },
     idel: async () => { const lot = App.view.rec, st = App.view.st; if (!(await confirmBox('Delete this inspection and all its fish?', 'Delete', true))) return; lot.inspections.splice(st.edit, 1); delete st.edit; App.dirty(); App.rerender(); },
   },
@@ -136,11 +138,25 @@ function editFish(lot, ins, i) {
   const f = ins.fish[i];
   if (f.s === 2) { openModal({ title: `Foreign matter #${i + 1}`, rec: { ...f }, body: (r) => `${F.num('w', 'Weight (g)', r)}${F.photo('photo', r, 'Photo')}${F.select('type', 'Type', r, FM_TYPES)}${F.area('comment', 'Comment', r)}`, buttons: [['Delete', 'fd', () => { ins.fish.splice(i, 1); closeModal(); App.dirty(); App.rerender(); }, 'danger'], ['Save', 'fs', () => { Object.assign(f, Modal.rec, { w: num(Modal.rec.w) }); closeModal(); App.dirty(); App.rerender(); }, '']] }); return; }
   const cats = [...inspCats(lot, ins.type), { k: 'ok', l: 'Good' }];
-  openModal({ title: `Fish #${i + 1}`, rec: { s: String(f.s), c: f.c || '', w: f.w ?? null },
-    body: (r) => `<div class="f"><span>Species</span>${F.seg('s', r, [['0', lotSpecies(lot, 0)], ['1', spName(lot, 1)], ['3', spName(lot, 3)]])}</div>${r.s === '0' ? `<label class="f"><span>Good or defect</span><select data-bind="c">${cats.map((d) => `<option value="${d.k}" ${r.c === d.k ? 'selected' : ''}>${esc(d.l)}</option>`).join('')}</select></label>` : ''}${F.num('w', 'Weight (g) — empty if counted only', r)}`,
+  openModal({ title: `Fish #${i + 1}`, focus: false, rec: { s: String(f.s), c: f.c || '', w: f.w ?? null },
+    body: (r) => `<div class="f"><span>Species</span>${F.seg('s', r, [['0', lotSpecies(lot, 0)], ['1', spName(lot, 1)], ['3', spName(lot, 3)]])}</div>${r.s === '0' ? `<div class="f"><span>Good or defect</span><div class="critpick">${[cats.find((d) => d.k === 'ok'), ...cats.filter((d) => d.k !== 'ok')].map((d) => `<button type="button" class="${r.c === d.k ? 'on' : ''}" style="--c:${fishCol({ s: 0, c: d.k })}" data-act="setv" data-path="c" data-val="${d.k}"><img src="assets/icons/c-${d.k}.png" alt=""><b>${d.k === 'ok' ? 'OK' : SHORT[d.k]}</b></button>`).join('')}</div></div>` : ''}${F.num('w', 'Weight (g) — empty if counted only', r)}`,
     buttons: [['Delete', 'fd', () => { ins.fish.splice(i, 1); closeModal(); App.dirty(); App.rerender(); }, 'danger'], ['Save', 'fs', () => { const r = Modal.rec; f.s = +r.s; f.w = num(r.w); if (f.s === 0) f.c = r.c || 'ok'; else { delete f.c; f.n = spName(lot, f.s); } closeModal(); App.dirty(); App.rerender(); }, '']] });
 }
 
+const fishTag = (lot, f) => (f.s === 0 ? (f.c === 'ok' ? 'good' : SHORT[f.c] || '?') : f.s === 2 ? 'FM' : (f.n || spName(lot, f.s)));
+const fishCol = (f) => (f.s === 0 ? (f.c === 'ok' ? '#12A150' : (critSpec(f.c).rej >= 60 ? '#E11D48' : critSpec(f.c).rej >= 15 ? '#F97316' : '#EAB308')) : f.s === 2 ? '#14213D' : '#2567CF');
+/* all fish of the inspection, newest first — tap one to correct or delete it */
+function recordsModal(lot, ins) {
+  const rows = (flt) => ins.fish.map((f, k) => [f, k]).reverse().filter(([f]) => flt === 'def' ? f.s === 0 && f.c && f.c !== 'ok' : flt === 'w' ? f.w != null : flt === 'os' ? f.s === 1 || f.s === 3 : flt === 'fm' ? f.s === 2 : true);
+  const n = (flt) => rows(flt).length;
+  openModal({
+    title: `All records · ${ins.fish.length}`, wide: true, focus: false, rec: { f: 'all' },
+    body: (r) => `<div class="chips recf">${[['all', 'All'], ['def', 'Defects'], ['w', 'Weighed'], ['os', 'Other species'], ['fm', 'Foreign matter']].filter(([k]) => k === 'all' || n(k)).map(([k, l]) => `<button type="button" class="chip ${r.f === k ? 'on' : ''}" data-act="setv" data-path="f" data-val="${k}">${l} ${n(k)}</button>`).join('')}</div>
+      <div class="reclist">${rows(r.f).map(([f, k]) => `<button type="button" class="recrow" data-act="redit" data-i="${k}"><b>#${k + 1}</b><i style="background:${fishCol(f)}"></i><span>${esc(f.s === 0 ? spName(lot, 0) : f.s === 2 ? 'Foreign matter' : f.n || spName(lot, f.s))}${f.s === 0 ? ` · ${esc(f.c === 'ok' ? 'good' : SHORT[f.c] || '?')}` : f.s === 2 && f.type ? ` · ${esc(f.type)}` : ''}</span><em>${f.w != null ? f.w + ' g' : '–'}</em>${LI.chev}</button>`).join('') || '<p class="muted">No fish.</p>'}</div>`,
+    actions: { redit: (el) => { closeModal(); editFish(lot, ins, +el.dataset.i); } },
+    buttons: [['Close', 'close', null, 'light']],
+  });
+}
 function inspHead(ins, i, right = '') {
   const lot = App.view?.rec || {};
   return `<div class="ihead"><button class="iconbtn" data-act="iback" aria-label="Back">${I.back}</button><span class="ih-t"><b>${ins.type === 'defrost' ? 'Defrost' : 'Fresh'} #${i + 1}</b><small>${esc(lot.lotNumber || '')} · ${esc(spName(lot, 0))}</small></span>${right}</div>`;
@@ -151,8 +167,8 @@ function countView(lot, ins, st) {
   const label = `${esc(sp === 2 ? 'Foreign matter' : spName(lot, sp))}${sp === 0 ? '/' + (st.cat ? catLabel(st.cat) : '…') : ''}`;
   const side0 = SP_ORDER.map((s) => `<button type="button" class="opt sp${s} ${sp === s ? 'on' : ''}" data-act="isp" data-i="${s}">${s ? `<img class="spi" src="assets/icons/c-${s === 2 ? 'fm' : 'os'}.png" alt="">` : ''}<span class="spt">${esc(s === 2 ? 'Foreign matter' : spName(lot, s)).toUpperCase()}<small>${s === 2 ? x.fm.length + ' item(s)' : x.sp[s] + ' fish'}</small></span></button>`).join('');
   /* last 2 fish recorded, under the species list (tap one to correct it) */
-  const lastF = ins.fish.map((f, k) => [f, k]).slice(-2).reverse();
-  const recent = lastF.length ? `<div class="recent"><small>Last fish</small>${lastF.map(([f, k], n) => `<button type="button" class="rf ${n === 0 ? 'new' : ''}" data-act="iedit" data-i="${k}"><i style="background:${f.s === 0 ? CAT_COL[f.c] || '#999' : f.s === 2 ? '#14213D' : '#8a96ab'}"></i><b>${esc(f.s === 0 ? (f.c === 'ok' ? 'Good' : SHORT[f.c] || '?') : f.s === 2 ? 'FM' : (f.n || spName(lot, f.s)).slice(0, 8))}</b><span>${f.w != null ? f.w + ' g' : '–'}</span></button>`).join('')}<button type="button" class="editlast" data-act="iprev" ${ins.fish.length ? '' : 'disabled'}>↶ edit last</button></div>` : '';
+  const lf = ins.fish.length ? ins.fish[ins.fish.length - 1] : null;
+  const recent = `<button type="button" class="opt recbtn" data-act="irecs" ${lf ? '' : 'disabled'}><svg class="reci" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg><span class="spt">Records<small>${lf ? `#${ins.fish.length} ${esc(fishTag(lot, lf))}${lf.w != null ? ' · ' + lf.w + ' g' : ''}` : 'no fish yet'}</small></span></button>`;
   const side = side0 + recent;
   const strip = '';
   let right;
@@ -161,7 +177,8 @@ function countView(lot, ins, st) {
   else right = `<div class="cntpanel"><b>${esc(spName(lot, sp))}</b><div class="row" style="gap:8px"><button class="btn light" style="flex:1;font-size:22px" data-act="iminus">−1</button><button class="btn" style="flex:2;font-size:22px" data-act="iplus">+1</button></div><span>${x.sp[sp]} counted</span></div>`;
   const tiles = [{ k: 'ok', l: 'Good fish' }, ...cats];
   /* criteria tiles: colour = rejection value (green for good, pale amber → deep red at 100 %) */
-  const bubbles = `<div class="ctiles n${tiles.length}">${tiles.map((d) => { const rej = d.k === 'ok' ? 0 : critSpec(d.k).rej, dark = d.k === 'ok' || rej >= 45; return `<div class="ct ${st.cat === d.k ? (sp === 0 ? 'sel' : 'sel dim') : ''} ${dark ? 'dark' : ''}" style="--bg:${rejColor(rej)};--ink:${d.k === 'ok' ? '#fff' : rejInk(rej)}"><button type="button" class="ct-b" aria-pressed="${st.cat === d.k}" aria-label="${esc(d.l)}" title="${esc(d.l)} · rejection ${fmt(rej, 0)}%" data-act="icat" data-k="${d.k}"><span class="ct-top"><b>${d.k === 'ok' ? 'OK' : SHORT[d.k] || ''}</b><em>${x.cnt[d.k] || 0}</em></span><img src="assets/icons/c-${d.k}.png" alt=""></button>${x.cnt[d.k] ? `<button type="button" class="ct-m" data-act="idec" data-k="${d.k}" aria-label="Remove one ${esc(d.l)}">−</button>` : ''}</div>`; }).join('')}</div>`;
+  const sev = (rej) => (rej <= 0 ? 'ok' : rej < 15 ? 'y' : rej < 60 ? 'o' : 'r');
+  const bubbles = `<div class="ctiles">${tiles.map((d) => { const rej = d.k === 'ok' ? 0 : critSpec(d.k).rej; return `<div class="ct s-${sev(rej)} ${st.cat === d.k ? (sp === 0 ? 'sel' : 'sel dim') : ''}"><button type="button" class="ct-b" aria-pressed="${st.cat === d.k}" aria-label="${esc(d.l)}" title="${esc(d.l)} · rejection ${fmt(rej, 0)}%" data-act="icat" data-k="${d.k}"><span class="ct-top"><b>${d.k === 'ok' ? 'OK' : SHORT[d.k] || ''}</b><em>${x.cnt[d.k] || 0}</em></span><img src="assets/icons/c-${d.k}.png" alt=""></button>${x.cnt[d.k] ? `<button type="button" class="ct-m" data-act="idec" data-k="${d.k}" aria-label="Remove one ${esc(d.l)}">−</button>` : ''}</div>`; }).join('')}</div>`;
   return `<div class="insp count">${inspHead(ins, i, `<span class="ih-n"><b>${x.all}</b> fish</span><button type="button" class="ih-w ${counting ? 'done' : ''}" data-act="iwn">⚖ ${ins.weighN === 0 ? 'skip' : `${wn}/${ins.weighN}`}</button>`)}${strip}
     <div class="dval"><span class="dv-l"><small>${counting && sp !== 2 ? 'Counting' : 'Weight'}</small><b>${label}</b></span><input id="iwt" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="${counting && sp !== 2 ? '—' : '0'}" value="${esc(st.buf || '')}" ${counting && sp !== 2 ? 'disabled' : ''} aria-label="Weight"><span class="unit">g</span></div>
     <div class="kp2"><div class="side">${side}</div>${right}</div>
@@ -192,8 +209,8 @@ function photoView(lot, ins, st) {
   return `${inspHead(ins, i)}<div class="pad">
     <h3 style="margin:4px 0;color:var(--blue)">Photo of the inspected block</h3>
     <p class="hint" style="margin-top:0">Arrange the fish: <b style="color:#2e9a47">good fish on one side</b>, <b style="color:#c0322b">discrepancies grouped by category</b> on the other side, then take the picture.</p>
-    ${BLOCK_SKETCH}
-    <div id="blockph" class="bigphoto">${F.photo(`inspections.${i}.blockPhoto`, lot, 'Block photo')}</div>
+    ${ins.blockPhoto ? `<div class="blockshot"><img src="${ins.blockPhoto}" alt="Block photo" data-act="viewphoto" data-src="inspections.${i}.blockPhoto"><button type="button" class="btn light" data-act="icam">${LI.camera} Retake</button></div>` : BLOCK_SKETCH}
+    <div id="blockph" class="camrow">${ins.blockPhoto ? '' : `<button type="button" class="btn big" data-act="icam">${LI.camera} Open camera with guide</button>`}<label class="btn light" for="blklib">Library</label><input id="blklib" type="file" accept="image/*" data-photo="inspections.${i}.blockPhoto" hidden></div>
     <h4 class="vh">Extra pictures</h4>${extras || '<p class="muted small">None yet.</p>'}
     <div class="row" style="align-items:center;gap:8px">${F.photo(`inspections.${i}.photos.${ins.photos.length}.img`, lot, 'Add a picture')}</div>
     <div class="row" style="margin-top:14px"><button class="btn light" data-act="iphase" data-p="count">◀ Back to count</button><button class="btn sp" data-act="iphase" data-p="weights">Next: weights ▶</button></div></div>`;
@@ -226,4 +243,48 @@ function inspAnalysis(lot, ins, compact) {
 function analysisView(lot, ins, st) {
   return `${inspHead(ins, st.edit)}<div class="pad">${inspAnalysis(lot, ins)}
     <div class="chips iacts"><button class="chip" data-act="iphase" data-p="count">Continue counting</button><button class="chip" data-act="iphase" data-p="photo" data-auto="0">Photos</button><button class="chip" data-act="iphase" data-p="weights">Weights (kg)</button>${ins.type === 'defrost' ? '<button class="chip" data-act="iphase" data-p="final">Defrosted weight</button>' : ''}<button class="chip danger-t" data-act="idel">Delete</button></div></div>`;
+}
+
+/* ---------- guided camera for the block photo: landscape, watermark = good fish left, discrepancies by category right ---------- */
+async function blockCamera(lot, ins) {
+  const x = inspStats(lot, ins);
+  const defs = x.cats.filter((k) => k !== 'ok' && x.cnt[k]).map((k) => ({ k, code: SHORT[k], n: x.cnt[k] }));
+  const others = [1, 3].filter((s2) => x.sp[s2]).map((s2) => ({ code: 'OS', n: x.sp[s2], l: spName(lot, s2) }));
+  const slots = [...defs, ...others, ...(x.fm.length ? [{ code: 'FM', n: x.fm.length }] : [])];
+  const fallback = () => { const f = $('#blklib'); if (f) f.click(); };
+  if (!navigator.mediaDevices?.getUserMedia) { toast('Camera not available here — choose from the library'); return fallback(); }
+  const root = document.createElement('div'); root.className = 'gcam';
+  const cols = slots.length > 4 ? 2 : 1, rows = Math.ceil(Math.max(1, slots.length) / cols);
+  root.innerHTML = `<video playsinline muted autoplay></video>
+    <svg class="gcam-guide" viewBox="0 0 400 300" preserveAspectRatio="none" aria-hidden="true">
+      <rect x="6" y="6" width="188" height="288" rx="10" fill="rgba(18,161,80,.10)" stroke="#22C55E" stroke-width="2.5" stroke-dasharray="8 6" vector-effect="non-scaling-stroke"/>
+      <rect x="206" y="6" width="188" height="288" rx="10" fill="rgba(225,29,72,.06)" stroke="#F43F5E" stroke-width="2.5" stroke-dasharray="8 6" vector-effect="non-scaling-stroke"/>
+    </svg>
+    <div class="gcam-lab l">GOOD FISH<small>${x.cnt.ok || 0}</small></div>
+    <div class="gcam-lab r">DISCREPANCIES<small>by category</small></div>
+    <div class="gcam-slots" style="grid-template-columns:repeat(${cols},1fr);grid-template-rows:repeat(${rows},1fr)">${slots.map((sl) => `<span><b>${sl.code}</b>${sl.n}</span>`).join('')}</div>
+    <div class="gcam-rot">Turn the phone sideways ⟲</div>
+    <button type="button" class="gcam-x" aria-label="Close">✕</button>
+    <button type="button" class="gcam-lib">Library</button>
+    <button type="button" class="gcam-shot" aria-label="Take the picture"></button>`;
+  document.body.appendChild(root);
+  let stream = null;
+  const close = async () => { try { stream && stream.getTracks().forEach((t) => t.stop()); } catch {} try { screen.orientation?.unlock?.(); } catch {} try { if (document.fullscreenElement) await document.exitFullscreen(); } catch {} root.remove(); };
+  root.querySelector('.gcam-x').onclick = close;
+  root.querySelector('.gcam-lib').onclick = async () => { await close(); fallback(); };
+  try { await root.requestFullscreen?.(); await screen.orientation?.lock?.('landscape'); } catch {}
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+  } catch (e) { await close(); toast('Camera not allowed — choose from the library'); return fallback(); }
+  const v = root.querySelector('video'); v.srcObject = stream; try { await v.play(); } catch {}
+  root.querySelector('.gcam-shot').onclick = async () => {
+    const vw = v.videoWidth, vh = v.videoHeight; if (!vw) return;
+    /* VGA landscape 640 × 480: centre crop of the camera image to 4:3 (rotated if the phone is held upright) */
+    const c = document.createElement('canvas'); c.width = 640; c.height = 480; const g = c.getContext('2d');
+    if (vh > vw) { g.translate(640, 0); g.rotate(Math.PI / 2); const s = Math.max(480 / vw, 640 / vh); g.drawImage(v, (480 - vw * s) / 2, (640 - vh * s) / 2, vw * s, vh * s); g.setTransform(1, 0, 0, 1, 0, 0); }
+    else { const s = Math.max(640 / vw, 480 / vh); g.drawImage(v, (640 - vw * s) / 2, (480 - vh * s) / 2, vw * s, vh * s); }
+    g.fillStyle = 'rgba(15,42,92,.72)'; g.fillRect(0, 456, 640, 24); g.fillStyle = '#fff'; g.font = '600 13px system-ui, sans-serif';
+    g.fillText(`${lot.lotNumber || ''} · ${ins.type === 'defrost' ? 'Defrost' : 'Fresh'} · ${fdt(new Date().toISOString())} · good ${x.cnt.ok || 0} / ${x.all} fish`, 10, 473);
+    ins.blockPhoto = c.toDataURL('image/jpeg', 0.82); App.dirty(); await close(); App.rerender(); toast('Block photo saved');
+  };
 }

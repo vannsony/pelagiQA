@@ -41,7 +41,7 @@ const LOT_SECTIONS = [
   { k: 'distribution', l: 'Distribution', title: 'Distribution', ic: 'nav-distribution', svg: 'chart', perm: 'newLot', f: 'legacyQC' },
   { k: 'onlineqc', l: 'Online QC', title: 'Online QC', ic: 'nav-onlineqc', svg: 'check', perm: 'newLot', f: 'legacyQC' },
   { k: 'inspection', l: 'Inspection', title: 'Inspection', ic: 'nav-onlineqc', svg: 'check', perm: 'newLot' },
-  { k: 'belly', l: 'Belly', title: 'Belly resistance', ic: 'nav-belly', svg: 'gauge', perm: 'newLot' },
+  { k: 'belly', l: 'BR', title: 'Belly resistance (BR)', ic: 'nav-belly', svg: 'gauge', perm: 'newLot' },
   { k: 'freezing', l: 'Freezing', title: 'Freezing', ic: 'nav-freezing', svg: 'snow', perm: 'newLot', f: 'freezing' },
   { k: 'thawing', l: 'Defrost', title: 'Defrost', ic: 'nav-thawing', svg: 'thermo', perm: 'thawing', f: 'legacyQC' },
 ].filter((s) => !s.f || FEATURES[s.f]);
@@ -61,6 +61,7 @@ function newLot() {
 }
 /* upgrade lots saved by v1.0 */
 function migrateLot(l) {
+  if (l.lotId?.productType) { const p = l.lotId.productType; l.lotId.productType = /HGT|Tailed/i.test(p) ? 'HGT' : /\(HG\)|Headed & Gutted|^HG$/i.test(p) ? 'HG' : /WR|Whole/i.test(p) ? 'WR' : p; }
   const D = l.distribution = l.distribution || {};
   if (!D.entries) {
     D.entries = { raw: [], fpw: [], fpl: [] };
@@ -176,6 +177,7 @@ function lotSheet(lot) {
     { label: 'Comment', color: '#3b6fd1', icon: I.comment, fn: () => commentsModal(lot, 'lots') },
     ...(App.can('lotStatus') ? [{ label: 'Lot status', color: '#8e3fb0', icon: I.status, fn: () => App.go(`lot-${lot.id}-status`) }] : []),
     { label: 'Lot report', color: '#f39324', icon: I.report, fn: () => App.go(`lotreport-${lot.id}`) },
+    { label: 'PDF report (A4)', color: '#c62828', icon: I.report, fn: async () => { await App.flush(); lotPdfOut(lot); } },
     { label: 'Send lot data', color: '#0a8f6a', icon: '<svg viewBox="0 0 24 24"><path d="M2 21 23 12 2 3v7l15 2-15 2z"/></svg>', fn: async () => { await App.flush(); sendLotNow(lot); } },
     ...(App.can('newLot', true) ? [{ label: 'Duplicate', color: '#2e9a47', icon: '<svg viewBox="0 0 24 24"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14c0 1.1.9 2 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2zm0 16H8V7h11z"/></svg>', fn: () => duplicateLot(lot) }] : []),
     ...(App.user.admin || lot.createdBy === App.user.id ? [{ label: 'Delete lot', color: '#c62828', icon: I.close, fn: async () => { if (await confirmBox(`Delete lot <b>${esc(lot.lotNumber || 'without number')}</b> and all its data?`, 'Delete', true)) { await DB.del('lots', lot.id); App.view = null; App.go('qc'); toast('Lot deleted'); } } }] : []),
@@ -218,8 +220,8 @@ QCS.lotid = {
       calc: (r) => { const e = $('[data-mcalc=t]'); if (e) e.textContent = fmt((num(r.qtyUnit) || 0) * (num(r.units) || 0), 0, ' kg'); },
     }, lot);
     if (!FEATURES.lotExtras) {
-      return `${sec('gen', 'Lot', `<div class="grid2">${F.text('lotNumber', 'Lot number', lot, { req: 1 })}${F.date('productionDate', 'Production date', lot)}</div>${F.text('lotId.producer', 'Producer', lot)}${F.choice('lotId.fishType', 'Fish type', lot, REF.fishTypes)}${F.choice('lotId.productType', 'Product type (sets the defects list)', lot, REF.productTypes)}`)}
-    ${sec('boat', 'Boat & fishing', `${F.text('lotId.boat', 'Boat name', lot)}${F.choice('lotId.fishing', 'Fishing', lot, REF.fishingTypes)}`)}
+      return `${sec('gen', 'Lot', `<div class="grid2">${F.text('lotNumber', 'Lot number', lot, { req: 1 })}${F.date('productionDate', 'Production date', lot)}</div>${F.text('lotId.producer', 'Producer', lot)}${F.choice('lotId.fishType', 'Fish type', lot, REF.fishTypes)}${F.choice('lotId.productType', 'Product type', lot, REF.productTypes)}`)}
+    ${sec('boat', 'Boat & fishing', `${F.text('lotId.boat', 'Boat name (optional)', lot)}${F.choice('lotId.fishing', 'Fishing (optional)', lot, REF.fishingTypes)}`, true, '<span class="opt-tag">optional</span>')}
     ${sec('qty', 'Quantity', `${F.choice('lotId.quantity.unitType', 'Type of unit', lot, REF.unitTypes)}<div class="grid2">${F.num('lotId.quantity.perUnit', 'Invoiced weight/unit (kg)', lot)}${F.num('lotId.quantity.units', 'Number of units', lot)}</div>
       <div class="f"><span>Blocks per unit</span><div class="seg wnseg">${[1, 2, 3, 4].map((n) => `<button type="button" class="${(num(lot.lotId.quantity.blocksPerUnit) || 1) === n ? 'on' : ''}" data-act="setv" data-path="lotId.quantity.blocksPerUnit" data-val="${n}">${n}</button>`).join('')}</div></div>
       <div class="total">Total quantity <span data-calc="qtot">–</span></div><div class="total">Inspection standard (IW) <span data-calc="qblk">–</span></div>`, true, '<span data-calc="x-qty"></span>')}
@@ -296,7 +298,7 @@ const lotQtyKg = (lot) => { const q = lot.lotId?.quantity || {}; const k = (num(
 
 /* ----- Fish assessment ----- */
 const SCORE_ITEMS = [['texture', 'Meat texture'], ['freshness', 'Freshness'], ['scales', 'Scales'], ['bellyThick', 'Belly thickness'], ['bellyStrength', 'Belly strength'], ['fat', 'Fat content']];
-const FEED_COL = { S: '#2e9a47', M: '#f2d600', L: '#f39324', XL: '#d32f2f' };
+const FEED_COL = { S: '#16A34A', M: '#EAB308', L: '#F97316', XL: '#E11D48' };
 QCS.assessment = {
   render(lot) {
     const A = lot.assessment;
@@ -761,12 +763,13 @@ function specsTables(edit) {
   <h4>• Inspection</h4>${edit ? `<label class="f" style="width:220px"><span>Fish weighed before count-only (default)</span><input inputmode="decimal" data-type="num" data-bind="inspWeighN" value="${esc(S.inspWeighN ?? 30)}"></label>` : `<p>Fish weighed before count-only: <b>${S.inspWeighN ?? 30}</b></p>`}
   <h4>• Report thresholds (traffic lights in summaries)</h4><div class="tablewrap"><table class="t specs"><thead><tr><th></th><th class="num">Green ≤ / ≥</th><th class="num">Amber</th></tr></thead><tbody>
   ${[['score', 'Visual score (/5) — at least', 1], ['parasitePrev', 'Parasite prevalence (%) — at most', FEATURES.parasite], ['meatPrev', 'Parasites in meat (%) — at most', FEATURES.parasite], ['histamine', 'Histamine (ppm) — at most', FEATURES.histamine], ['qcDefects', 'Inspection total defects (%) — at most', 1], ['inSize', 'Raw fish in allocated sizes (%) — at least', FEATURES.allocation]].filter((x) => x[2]).map(([k, l]) => `<tr><td>${l}</td><td class="num">${inp(`kpi.${k}.std`, S.kpi[k].std)}</td><td class="num">${inp(`kpi.${k}.border`, S.kpi[k].border)}</td></tr>`).join('')}</tbody></table></div><p class="hint">Beyond the border value the indicator turns red.</p>
+  <h4>• Belly resistance (BR) zones</h4><div class="tablewrap"><table class="t specs"><tbody>${BR_ZONES.map(([k, l, c], i) => { const z = brSpec(); return `<tr><td><span class="ccode" style="background:${c};color:#fff">${l}</span></td><td class="num">${i === 0 ? '0' : edit ? inp(`br.${k}`, S.br?.[k] ?? z[k]) : z[k]}</td><td class="num">${i === 3 ? '15 (≥ 15)' : `&lt; ${z[BR_ZONES[i + 1][0]]}`}</td></tr>`; }).join('')}</tbody></table></div><p class="small muted">From the first value (included) up to the next zone; the last button of the BR grid is ≥ 15.</p>
   <h4>• Inspection criteria</h4><p class="small muted" style="margin-top:-4px">Rejection value = % of the category that is unusable. Border value = share of the inspected fish (pieces or net weight) above which the lot is pre-classified as rejected.</p>
   <div class="tablewrap"><table class="t specs crit"><thead><tr><th></th><th>Criterion</th><th class="num">Rejection %</th><th class="num">Border %</th></tr></thead><tbody>
   ${CRIT.map((c) => { const sp = critSpec(c.k); return `<tr><td><span class="ccode" style="background:${rejColor(sp.rej)};color:${c.k === 'ok' ? '#fff' : rejInk(sp.rej)}">${c.code}</span></td><td><b>${esc(c.l)}</b></td><td class="num">${c.k === 'ok' ? '0' : inp(`crit.${c.k}.rej`, S.crit?.[c.k]?.rej)}</td><td class="num">${c.k === 'ok' ? '' : inp(`crit.${c.k}.border`, S.crit?.[c.k]?.border)}</td></tr>`; }).join('')}</tbody></table></div>
   <details class="card defs"><summary><b>Definitions of the criteria</b></summary>${CRIT.map((c) => `<div class="defrow"><img src="assets/icons/c-${c.k}.png" alt=""><div><b>${c.code} · ${esc(c.l)}</b><p>${esc(c.d)}</p>${c.diff ? `<p class="muted"><i>Main difference:</i> ${esc(c.diff)}</p>` : ''}</div></div>`).join('')}</details>
   <h4>• Defaults when weights are missing</h4><div class="tablewrap"><table class="t specs"><tbody><tr><td>Default drip loss DL (def) — used when FW or NTW is missing</td><td class="num">${inp('dripDefault', S.dripDefault)} %</td></tr><tr><td>Default extra weight ±W% (def) — used when IW, NW or NTW is missing</td><td class="num">${inp('extraDefault', S.extraDefault)} %</td></tr></tbody></table></div>
   <h4>• Calculation</h4><div class="calcbox small"><p><b>Share</b> of each criterion: pieces / total pieces (% pc/pc, when only pieces are counted) or weight / NW (fresh) · NTW (defrost) (% w/w, when category weights are recorded). Foreign matter counts in w/w only.</p><p><b>Unusable</b> = Σ share × rejection value · <b>Usable</b> = 1 − unusable</p><p><b>Drip loss</b> = 1 − NTW / FW (default when missing) · <b>Extra weight</b> = NW / IW − 1 (fresh), NTW / IW − 1 (defrost), default when missing</p><p><b>Recovery</b> = usable × (1 − drip) × (1 + extra weight)</p></div>
-  <h4>• Weight specs per cut type (g)</h4>${Object.keys(S.sizes).map((sp) => `<div class="card"><b style="color:var(--blue)">${esc(sp.toUpperCase())}</b><div class="tablewrap"><table class="t specs"><thead><tr><th>Cut type</th><th class="num">Min (g)</th><th class="num">Max (g)</th></tr></thead><tbody>
+  <h4>• WR weight specs per cut type (g)</h4>${Object.keys(S.sizes).map((sp) => `<div class="card"><b style="color:var(--blue)">${esc(sp.toUpperCase())}</b><div class="tablewrap"><table class="t specs"><thead><tr><th>Cut type</th><th class="num">Min (g)</th><th class="num">Max (g)</th></tr></thead><tbody>
   ${Object.entries(S.sizes[sp]).map(([cut, r]) => `<tr><td>${esc(cut)}</td>${['wmin', 'wmax'].map((k) => `<td class="num">${inp(`sizes.${sp}.${cut}.${k}`, r[k])}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`).join('')}`;
 }

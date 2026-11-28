@@ -49,7 +49,7 @@ function lotKpis(lot) {
     k('size', 'In allocated sizes', size, 0, '%', ragHi(size, K.inSize)),
     k('qcd', 'Fresh defects', qcd, 1, '%', ragLo(qcd, K.qcDefects)),
     k('dfd', 'Defrost defects', dfd, 1, '%', ragLo(dfd, K.qcDefects)),
-    k('belly', 'Belly resistance (avg /15)', bs.avg, 1, '', null),
+    k('belly', 'Belly resistance BR (avg /15)', bs.avg, 1, '', bs.avg === null ? null : { weak: 'r', ok: 'a', good: 'g', exc: 'g' }[brZone(bs.avg)]),
     k('use', 'Usable fish', use, 1, '%', use === null ? null : use >= 95 ? 'g' : use >= 90 ? 'a' : 'r'),
     k('rec', 'Recovery', rec, 1, '%', rec === null ? null : LC.preReject ? 'r' : rec >= 95 ? 'g' : rec >= 90 ? 'a' : 'r'),
     k('frz', 'Freezing temp (warmest)', fmax, 1, ' °C', fmax === null ? null : fmax <= SP.fishTempMax ? 'g' : fmax <= SP.fishTempMax + 2 ? 'a' : 'r'),
@@ -107,7 +107,7 @@ App.route(/^qc-summary$/, async () => {
     const tiles = `<div class="ktiles">${kt('Lots', String(L.length), null, `${cnt('in_progress')} open`)}${kt('Accepted', pct(acc, 0), acc === null ? null : acc >= 90 ? 'g' : acc >= 75 ? 'a' : 'r', `${cnt('accepted')}/${dec}`)}${kt('Usable', pct(agg('use'), 0), agg('use') === null ? null : agg('use') >= 95 ? 'g' : agg('use') >= 90 ? 'a' : 'r', 'average')}${kt('Recovery', pct(agg('rec'), 0), agg('rec') === null ? null : agg('rec') >= 95 ? 'g' : agg('rec') >= 90 ? 'a' : 'r', 'average')}</div>`;
     const par = [...qcPareto(L).map((d) => ({ ...d, label: 'Fresh · ' + d.label })), ...defrostPareto(L).map((d) => ({ ...d, label: 'Defrost · ' + d.label }))].filter((d) => d.v > 0).sort((a, b) => b.v - a.v).slice(0, 5);
     const rows = KP.map(([l, k]) => `<button class="lotrow sumrow" style="--c:${STATUS_COL[l.status || 'in_progress']}" data-act="go" data-to="lotreport-${l.id}"><span class="lr-main"><b>${esc(l.lotNumber || '—')}<span class="schip s-${l.status || 'in_progress'}">${statusLabel(l.status || 'in_progress')}</span></b><small>${esc([l.lotId?.producer, fdate(l.productionDate), l.lotId?.fishType, lotQtyKg(l) ? fmt(lotQtyKg(l) / 1000, 1, ' mt') : ''].filter(Boolean).join(' · '))}</small>
-      <span class="mchips">${mc(kv(k, 'score'), 'visual /5')}${mc(kv(k, 'use'), 'usable', 0)}${mc(kv(k, 'rec'), 'recov.', 0)}${mc(kv(k, 'wavg'), 'avg g')}${mc(kv(k, 'belly'), 'belly /15')}</span></span>${LI.chev}</button>`).join('');
+      <span class="mchips">${mc(kv(k, 'score'), 'visual /5')}${mc(kv(k, 'use'), 'usable', 0)}${mc(kv(k, 'rec'), 'recov.', 0)}${mc(kv(k, 'wavg'), 'avg g')}${mc(kv(k, 'belly'), 'BR /15')}</span></span>${LI.chev}</button>`).join('');
     const byProd = st.producer ? [] : producers.filter((p) => L.some((l) => l.lotId?.producer === p)).map((p) => { const PL = KP.filter(([l]) => l.lotId?.producer === p); const a = (key) => avg(PL.map(([, k]) => kv(k, key).v).filter((x) => x !== null)); const d = PL.filter(([l]) => STATUS_RAG[l.status]).length; const ok = PL.filter(([l]) => l.status === 'accepted').length; return { p, n: PL.length, acc: d ? ok / d * 100 : null, use: a('use'), w: a('wavg') }; });
     return `${tiles}
       ${par.length ? `<h4 class="vh pad0">Top defects <small>% of fish · all inspections</small></h4><div class="card cpad">${Charts.hbars(par, { unit: '%' })}</div>` : ''}
@@ -145,26 +145,59 @@ App.route(/^lotreport-(\w+)$/, async (id) => {
   /* essentials only: key figures, inspections, assessment, belly, comments */
   const g = (key) => kp.find((k) => k.key === key);
   const kt = (x, l, sub) => `<div class="kt ${x.rag ? 'r-' + x.rag : ''}"><small>${l}</small><b>${x.v === null ? '–' : fmt(x.v, x.dec, x.unit === '%' ? '%' : '')}</b>${sub ? `<i>${sub}</i>` : ''}</div>`;
-  const keyT = `<div class="ktiles">${kt(g('score'), 'Visual', '/5')}${kt(g('use'), 'Usable')}${kt(g('rec'), 'Recovery')}${kt(g('belly'), 'Belly', '/15')}</div>${lotCalc(lot)?.preReject ? `<div class="prerej">${ragBadge('r')} <b>Pre-classified rejected</b> — above border value: ${lotCalc(lot).over.join(', ')}</div>` : ''}`;
-  const GRADE = { 1: '#d03b3b', 2: '#ec835a', 3: '#fab219', 4: '#7cb342', 5: '#0ca30c' };
+  const keyT = `<div class="ktiles">${kt(g('score'), 'Visual', '/5')}${kt(g('use'), 'Usable')}${kt(g('rec'), 'Recovery')}${kt(g('belly'), 'BR', '/15')}</div>${lotCalc(lot)?.preReject ? `<div class="prerej">${ragBadge('r')} <b>Pre-classified rejected</b> — above border value: ${lotCalc(lot).over.join(', ')}</div>` : ''}`;
+  const GRADE = { 1: '#E11D48', 2: '#F97316', 3: '#EAB308', 4: '#84CC16', 5: '#16A34A' };
+  /* raw material assessment: one compact line of score chips + fat + feed as a 100 % stacked bar */
   const hasA = Object.values(A.scores || {}).some(Boolean);
-  const scores = hasA ? `<div class="scorebars">${SCORE_ITEMS.map(([k, l]) => { const v = A.scores[k]; return v ? `<div class="sb"><span>${l}</span><span class="sb-b">${[1, 2, 3, 4, 5].map((n) => `<i style="${n <= v ? `background:${GRADE[v]}` : ''}"></i>`).join('')}</span><b>${v}</b></div>` : ''; }).join('')}</div>` : '';
+  const scores = hasA ? `<div class="schips">${SCORE_ITEMS.map(([k, l]) => { const v = A.scores[k]; return v ? `<span class="sc" style="--g:${GRADE[v]}"><b>${v}</b>${esc(l)}</span>` : ''; }).join('')}${num(A.fatPct) !== null ? `<span class="sc fat"><b>${fmt(num(A.fatPct), 1)}%</b>Fat</span>` : ''}</div>` : '';
   const feedTot = sum(Object.values(A.feed || {}));
-  const feed = feedTot ? `<div class="kvline small">Feed: ${['S', 'M', 'L', 'XL'].filter((k) => A.feed[k]).map((k) => `<i class="fdot" style="background:${FEED_COL[k]}"></i>${k} <b>${pct(A.feed[k] / feedTot * 100, 0)}</b>`).join(' · ')}</div>` : '';
-  const fat = num(A.fatPct) !== null ? `<div class="kvline small">Fat content <b>${pct(num(A.fatPct))}</b></div>` : '';
+  const feed = feedTot ? `<div class="feedbar"><span class="fl">Feed</span><div class="fb">${['S', 'M', 'L', 'XL'].filter((k) => A.feed[k]).map((k) => { const p = A.feed[k] / feedTot * 100; return `<i style="flex:${p};background:${FEED_COL[k]}" title="${k} ${fmt(p, 0)}%">${p >= 9 ? `${k} ${fmt(p, 0)}%` : ''}</i>`; }).join('')}</div></div>` : '';
   const b = bellyStats(lot);
-  const ch = chainHtml(lot);
-  const html = `<div class="report vreport r3">
+  /* defects consolidated (w/w reference, pc/pc added): bullet bars against the border value, sorted by impact */
+  const D = lotDefects(lot), LC = lotCalc(lot);
+  const LV = { over: ['Over border', '#E11D48'], close: ['Close to border', '#F59E0B'], ok: ['Under border', '#16A34A'], high: ['High impact', '#E11D48'], medium: ['Medium impact', '#F59E0B'], low: ['Low impact', '#94A3B8'] };
+  const defRows = D ? D.rows.filter((r) => r.k !== 'ok' && r.cons > 0).sort((a, z) => (z.level === 'over') - (a.level === 'over') || z.impact - a.impact) : [];
+  const good = D?.rows.find((r) => r.k === 'ok');
+  const sevCol = (rej) => (rej >= 60 ? '#E11D48' : rej >= 15 ? '#F97316' : '#EAB308');
+  const comp = D ? `<div class="compbar">${good ? `<i style="flex:${good.cons};background:#16A34A" title="Good ${fmt(good.cons, 1)}%">${good.cons >= 12 ? `Good ${fmt(good.cons, 1)}%` : ''}</i>` : ''}${defRows.map((r) => `<i style="flex:${r.cons};background:${sevCol(r.rej)}" title="${r.code} ${fmt(r.cons, 1)}%">${r.cons >= 6 ? r.code : ''}</i>`).join('')}</div>
+    <div class="complab"><span><i style="background:#16A34A"></i>Good</span><span><i style="background:#EAB308"></i>rejection &lt;15%</span><span><i style="background:#F97316"></i>15–60%</span><span><i style="background:#E11D48"></i>≥60%</span></div>` : '';
+  const bullet = (r) => {
+    const max = Math.max(r.border ? r.border * 1.6 : 0, r.cons * 1.25, 2), w = Math.min(100, r.cons / max * 100), bx = r.border ? r.border / max * 100 : null, [lab, col] = LV[r.level];
+    return `<div class="drow lv-${r.level}" title="${lab}"><span class="ccode" style="background:${rejColor(r.rej)};color:${rejInk(r.rej)}">${r.code}</span>
+      <div class="dname"><b>${esc(r.l)}</b><small>${r.ww !== null ? `w/w ${fmt(r.ww, 1)}` : ''}${r.ww !== null && r.pc !== null ? ' · ' : ''}${r.pc !== null ? `pc ${fmt(r.pc, 1)}` : ''} · −${fmt(r.impact, 2)} pt</small></div>
+      <div class="dtrack"><i class="dfill" style="width:${w}%;background:${col}"></i>${bx !== null ? `<i class="dborder" style="left:${bx}%"><em>${fmt(r.border, 0)}</em></i>` : ''}</div>
+      <span class="dval" style="color:${r.level === 'over' ? '#BE123C' : r.level === 'close' ? '#B45309' : 'inherit'}">${fmt(r.cons, 1)}<small>%</small></span></div>`;
+  };
+  /* unusable-fish Pareto: points of usable lost per criterion (share × rejection value), largest first, with cumulative %; border status flagged */
+  const par = defRows.filter((r) => r.impact > 0).sort((a, z) => z.impact - a.impact), totU = sum(par.map((r) => r.impact)), maxU = par.length ? par[0].impact : 1;
+  let cum = 0;
+  const parRows = par.map((r) => { cum += r.impact; const [lab, col] = LV[r.level]; return `<div class="prow" title="${esc(r.l)} · ${lab}"><span class="ccode" style="background:${rejColor(r.rej)};color:${rejInk(r.rej)}">${r.code}</span>
+      <div class="pbar"><i style="width:${r.impact / maxU * 100}%;background:${col}"></i><span>${fmt(r.cons, 1)}%${r.border !== null ? ` <em class="${r.level}">/ ${fmt(r.border, 0)}%${r.level === 'over' ? ' ▲' : r.level === 'close' ? ' ◆' : ''}</em>` : ''}</span></div>
+      <b>−${fmt(r.impact, 2)}</b><small>${fmt(cum / totU * 100, 0)}%</small></div>`; }).join('');
+  const defects = D ? `${comp}<div class="dlegend">${['over', 'close', 'ok', 'high', 'medium', 'low'].filter((k) => par.some((r) => r.level === k)).map((k) => `<span><i style="background:${LV[k][1]}"></i>${LV[k][0]}</span>`).join('')}</div>
+    ${par.length ? `<div class="pareto"><div class="phead"><span></span><span>share / border</span><span>usable pt</span><span>cum.</span></div>${parRows}<div class="ptot"><span>Unusable</span><b>−${fmt(totU, 2)} pt</b><span>usable ${pct(100 - totU, 1)}</span></div></div>` : `<p class="kvline">${ragBadge('g')} No defect recorded</p>`}
+    <p class="small muted dnote">Consolidated over ${D.n} inspection(s): ${D.nWW} in weight (w/w, reference), ${D.nPC} in pieces (pc/pc), weighted by ${D.basis}. Bars = points of usable fish lost (share × rejection value); ▲ over border, ◆ close to border.</p>` : '';
+  /* one size distribution with every fish weighed in every inspection */
+  const allFish = (lot.inspections || []).flatMap((i) => i.fish.filter((f) => f.s === 0 && num(f.w) !== null).map((f) => [num(f.w), f.c || 'ok']));
+  const grades = Object.entries(SP.sizes[fishSpecName(lot, lotSpecies(lot, 0))] || {}).map(([l, g2]) => ({ l, a: g2.wmin, b: g2.wmax })).filter((g2) => g2.a != null && g2.b != null);
+  const ds = distStats(allFish.map((f) => f[0]));
+  const dist = allFish.length ? `${Charts.zone(allFish, { grades, key: `${lot.id}:all` })}<div class="kvline small">${ds.n} fish weighed · avg <b>${fmt(ds.avg, 0)} g</b> · median ${fmt(ds.median, 0)} g · ${fmt(ds.min, 0)}–${fmt(ds.max, 0)} g · CV ${pct(ds.stdPct, 0)}</div>` : '';
+  /* one line per inspection */
+  const insRows = (lot.inspections || []).filter((i) => i.fish.length).map((i, n) => { const c = inspCalc(lot, i), x = inspStats(lot, i), v = (l, val, d) => `<span><b>${val}</b>${l}${d ? '<em>def.</em>' : ''}</span>`; return `<div class="irow2"><div class="ir-h"><b>#${n + 1} ${i.type === 'defrost' ? 'Defrost' : 'Fresh'}</b><span class="mtag">${c.method === 'ww' ? 'w/w' : 'pc/pc'}</span><small>${fdate(i.start)} · ${x.all} fish</small></div><div class="ir-v">${v('usable', pct(c.usable, 1))}${v('drip', pct(c.dl, 1), c.dlSrc === 'default')}${v('extra', `${c.extra >= 0 ? '+' : ''}${fmt(c.extra, 1)}%`, c.extraSrc === 'default')}${v('recovery', pct(c.recovery, 1))}</div></div>`; }).join('');
+  const photos = (lot.inspections || []).flatMap((i) => [i.blockPhoto, ...(i.photos || []).map((p) => p?.img)]).filter(Boolean);
+  const html = `<div class="report vreport r3 r4">
     <div class="rhead">${brandMark()}<div><h2>Lot report</h2><div class="small right">${fdt(new Date().toISOString())} · ${esc(fullName(App.user))}</div></div></div>
     ${banner}
     ${keyT}
-    ${(lot.inspections || []).filter((i) => i.fish.length).map((i, n) => rs(`${i.type === 'defrost' ? 'Defrost' : 'Fresh'} inspection #${n + 1}`, inspAnalysis(lot, i), fdt(i.start))).join('')}
-    ${hasA || feed || fat ? rs('Raw material assessment', scores + fat + feed, g('score').v !== null ? `${fmt(g('score').v, 1)} /5` : '') : ''}
-    ${b.n ? rs('Belly resistance', `<div class="kvline small">${b.n} fish · avg <b>${fmt(b.avg, 1)}</b> · median <b>${fmt(b.median, 1)}</b> · std <b>${fmt(b.std, 2)}</b> · ${fmt(b.min, 0)}–${fmt(b.max, 0)}</div>${bellyHist(lot.belly.values)}`, 'scale 0–15') : ''}
-    ${ch.includes('<svg') ? rs('Time–temperature chain', ch) : ''}
+    ${D ? rs('Defects', defects, LC ? `usable ${pct(LC.usable, 1)} · recovery ${pct(LC.recovery, 1)}` : '') : ''}
+    ${insRows ? rs('Inspections', `<div class="ilist">${insRows}</div>`) : ''}
+    ${dist ? rs(`Size distribution · ${spName(lot, 0)}`, dist, 'all inspections') : ''}
+    ${hasA || feed ? rs('Raw material assessment', scores + feed, g('score').v !== null ? `visual ${fmt(g('score').v, 1)} /5` : '') : ''}
+    ${b.n ? rs('Belly resistance (BR)', `${brBar(lot.belly.values)}<div class="bline"><span><b>${fmt(b.avg, 1)}</b>avg</span><span><b>${fmt(b.median, 1)}</b>median</span><span><b>${fmt(b.std, 2)}</b>std</span><span><b>${fmt(b.min, 0)}–${fmt(b.max, 0)}</b>range</span><span><b>${b.n}</b>fish</span></div>${bellyHist(lot.belly.values)}`, 'scale 0–15') : ''}
+    ${photos.length ? rs('Photos', `<div class="pstrip">${photos.map((src) => `<img src="${src}" alt="">`).join('')}</div>`) : ''}
     ${(lot.comments || []).length ? rs('Comments', lot.comments.map((c) => `<p class="small"><b>${esc(c.user)}</b> · ${fdt(c.ts)}<br>${esc(c.text)}</p>`).join('')) : ''}
     <div class="sign"><div>QC inspector</div><div>QA manager</div></div></div>`;
-  return { render: () => `<div class="screen" style="max-width:900px">${topbar('Lot report', { left: 'back', backTo: App.prev && !/^lotreport/.test(App.prev) ? App.prev : `lot-${id}-lotid`, right: `<button class="iconbtn" data-act="pr" aria-label="Print">${I.report}</button>` })}${html}<div class="pad no-print row" style="gap:8px"><button class="btn light sp" data-act="exh">Export HTML</button><button class="btn sp" data-act="pr">Print / PDF</button></div><div style="height:20px"></div></div>`, actions: { pr: printPage, exh: () => exportHtml(`Lot report ${lot.lotNumber || ''}`.trim()) } };
+  return { render: () => `<div class="screen" style="max-width:900px">${topbar('Lot report', { left: 'back', backTo: App.prev && !/^lotreport/.test(App.prev) ? App.prev : `lot-${id}-lotid`, right: `<button class="iconbtn" data-act="pr" aria-label="Print">${I.report}</button>` })}${html}<div class="pad no-print row" style="gap:8px"><button class="btn light sp" data-act="exh">Export HTML</button><button class="btn sp" data-act="pdf">PDF (A4)</button></div><div style="height:20px"></div></div>`, actions: { pr: printPage, pdf: () => lotPdfOut(lot), exh: () => exportHtml(`Lot report ${lot.lotNumber || ''}`.trim()) } };
 });
 
 /* ---------- HTML export: one self-contained file (styles, logo, icons and charts inline) ---------- */

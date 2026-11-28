@@ -142,3 +142,24 @@ All data is stored **on the device**, in the browser's IndexedDB. Photos are com
 ## v4.2
 - Recurrent values as buttons for text and number fields (invoiced weight/unit with built-in 10/12/12.5/15/20 kg, units, fish temperature, NW/FW/NTW, cold room temperatures, producers, boats, cold store, location, other species, foreign matter types). Custom buttons: long press -> red "Delete?" -> tap to delete. Built-in buttons (dashed) stay.
 - Other species and foreign matter type chosen with buttons instead of drop-down lists.
+
+## v4.3
+- Count screen rebuilt on one aligned grid (same 10 px edges, same gaps), max 480 px wide on tablets.
+- Criteria tiles: light tint + crisp border by rejection value (green OK, yellow <15%, orange <60%, rose-red 100%); selected tile solid with white drawing.
+- Criterion icons from the calculation sheet normalised to one 200x80 canvas (same fish length, bottom-aligned).
+- Records button: list of every fish (newest first, filters All / Defects / Weighed / Other species / Foreign matter); tap to change species, criterion (buttons with icons) or weight, or delete.
+
+## v4.4
+- Block photo: guided camera in landscape (full screen, tries to lock landscape) with a watermark: good fish zone on the left, discrepancy zones on the right, one slot per category found in the count (with its number). Photo saved VGA 640x480 landscape with a caption strip (lot, type, date, good/total). Library fallback when the camera is not available.
+
+## v4.5
+- Lot report condensed: key tiles, consolidated defects (w/w reference + pc/pc, weighted by sample mass) as a composition bar and one-line bullet bars against the border value, coloured over / close / under border (or impact on usable when no border); inspections as compact rows; one size distribution for all inspections; assessment as score chips + feed 100% stacked bar; belly in one line + histogram; photos strip. Time-temperature chain removed.
+
+## v4.6
+- Lot report defects as an unusable-fish Pareto (points of usable lost per criterion, cumulative %, border status ▲/◆).
+- Belly resistance named BR / Belly resistance everywhere (tab, tiles, summary).
+
+## v4.7
+- BR zones in online specs (weak <4, OK 4-7, good 7-10, excellent >=10, editable); BR grid, fish strip, histogram, zone bar and report coloured by zone; last BR button is ">= 15".
+- "WR weight specs per cut type"; product type buttons WR / HG / HGT (older lots converted); boat and fishing marked optional.
+- PDF (A4): one page with all inspection info, vector charts, up to 4 photos (VGA JPEG q0.6), JSON attached inside the PDF (no picture data in it), compressed streams - about 20-150 kB. Lot report "PDF (A4)" and lot More > PDF report.

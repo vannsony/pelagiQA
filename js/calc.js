@@ -108,3 +108,28 @@ function calcBlock(lot, ins) {
     <div class="kvline small"><span class="mtag">${c.methodLabel}</span>${c.partialW ? '<span class="muted">(weights incomplete → pieces)</span> ' : ''} base: ${c.method === 'ww' ? `${fmt(c.base, 3)} kg (${c.baseSrc})` : `${c.totPcs} pieces`} · ${inp}</div>
     <div class="tablewrap"><table class="t ctab"><thead><tr><th></th><th class="num">${c.method === 'ww' ? 'kg' : 'pcs'}</th><th class="num">%</th><th class="num">Rej.</th><th class="num">Unus.</th><th class="num">Border</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
+
+/* ---------- lot defects consolidated over all inspections ----------
+   w/w (category weights) is the reference; inspections counted in pieces only add their pc/pc share,
+   each inspection weighted by its sample mass (NW / NTW, else IW, else pieces × average fish weight). */
+function lotDefects(lot) {
+  const C = (lot.inspections || []).filter((i) => i.fish.length).map((i) => [i, inspCalc(lot, i)]).filter(([, c]) => c.base);
+  if (!C.length) return null;
+  const mass = C.map(([i, c]) => { if (c.method === 'ww') return c.base; const w = inspStats(lot, i).wT.map(num).filter((v) => v !== null); return c.IW || (w.length ? c.totPcs * avg(w) / 1000 : null); });
+  const useMass = mass.every((m) => m), wts = C.map(([, c], k) => (useMass ? mass[k] : c.totPcs)), W = sum(wts);
+  const ww = C.filter(([, c]) => c.method === 'ww'), wwBase = sum(ww.map(([, c]) => c.base));
+  const pcTot = sum(C.map(([, c]) => c.totPcs));
+  const keys = CALC_KEYS.filter((k) => C.some(([, c]) => c.rows.some((r) => r.k === k)));
+  const rows = keys.map((k) => {
+    const cr = critOf(k), sp = critSpec(k);
+    const R = (c) => c.rows.find((r) => r.k === k);
+    const wwS = ww.length ? sum(ww.map(([, c]) => R(c)?.kg || 0)) / wwBase * 100 : null;
+    const pcS = k === 'fm' ? null : pcTot ? sum(C.map(([, c]) => R(c)?.pcs || 0)) / pcTot * 100 : null;
+    const cons = sum(C.map(([, c], n) => (R(c)?.share || 0) * wts[n])) / W;
+    const impact = cons * sp.rej / 100;
+    const ratio = sp.border ? cons / sp.border : null;
+    const level = k === 'ok' ? 'good' : !cons ? 'none' : ratio !== null ? (ratio >= 1 ? 'over' : ratio >= 0.75 ? 'close' : 'ok') : impact >= 2 ? 'high' : impact >= 0.5 ? 'medium' : 'low';
+    return { k, code: cr.code, l: cr.l, rej: sp.rej, border: sp.border, ww: wwS, pc: pcS, cons, impact, ratio, level };
+  });
+  return { n: C.length, nWW: ww.length, nPC: C.length - ww.length, basis: useMass ? 'sample mass' : 'pieces', rows };
+}
