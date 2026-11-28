@@ -98,7 +98,7 @@ App.route(/^home$/, async () => {
       </div>
       ${!qc && !cli && !App.can('coldChain') && !u.admin ? '<p class="empty">No section is enabled for your account yet. Ask your administrator for access.</p>' : ''}
       ${App.installPrompt ? '<button class="btn light block" data-act="install">Install the app on this phone</button>' : ''}
-      <p class="appver">DENIS QA ${APP_VERSION}</p>
+      <p class="appver">${APP_NAME} ${APP_VERSION}</p>
       </div>
       ${qc && App.can('newLot', true) ? `<div class="dock"><button class="btn block big" data-act="go" data-to="qc-new">${LI.plus} New lot</button></div>` : ''}</div>`,
     actions: {
@@ -117,7 +117,7 @@ App.route(/^home$/, async () => {
 });
 
 function installHelp() {
-  openModal({ title: 'Install DENIS QA on a phone', focus: false, body: () => `<p><b>Android (Chrome):</b> open the app link, tap ⋮ → <i>Install app</i> (or <i>Add to Home screen</i>).</p><p><b>iPhone (Safari):</b> open the app link, tap the Share button → <i>Add to Home Screen</i>.</p><p class="small muted">Once installed, the app opens full screen and works offline. Data stays on the device: export a backup regularly.</p>`, buttons: [['OK', 'close']] });
+  openModal({ title: 'Install pelagiQA on a phone', focus: false, body: () => `<p><b>Android (Chrome):</b> open the app link, tap ⋮ → <i>Install app</i> (or <i>Add to Home screen</i>).</p><p><b>iPhone (Safari):</b> open the app link, tap the Share button → <i>Add to Home Screen</i>.</p><p class="small muted">Once installed, the app opens full screen and works offline. Data stays on the device: export a backup regularly.</p>`, buttons: [['OK', 'close']] });
 }
 
 /* ---------- backup ---------- */
@@ -132,7 +132,7 @@ function importBackup() {
   inp.onchange = async () => {
     try {
       const d = JSON.parse(await inp.files[0].text());
-      if (d.app !== 'denis-qa') throw new Error('This is not a DENIS QA backup');
+      if (d.app !== 'denis-qa') throw new Error('This is not a pelagiQA backup');
       const n = { lots: d.lots?.length || 0, inspections: d.inspections?.length || 0, cold: d.cold?.length || 0, users: App.user.admin ? d.users?.length || 0 : 0 };
       if (!(await confirmBox(`Import ${n.lots} lot(s), ${n.inspections} inspection(s), ${n.cold} cold chain reading(s)${n.users ? ` and ${n.users} user(s)` : ''}? Records with the same ID are replaced.`, 'Import'))) return;
       for (const s of ['lots', 'inspections', 'cold']) for (const r of d[s] || []) await DB.put(s, r);
@@ -160,7 +160,7 @@ async function loadDemo() {
     l.lotId.catches = [{ dt: day(d + 2, 4), qty: 18.5, hatch: 'H1', zone: 'FAO 34', temp: 2.1 }, { dt: day(d + 2, 6), qty: 11.2, hatch: 'H2', zone: 'FAO 34', temp: 2.6 }];
     l.lotId.unloading = { dt: day(d + 1, 9), port: 'Agadir', temp: 3.4, qty: 29.7 };
     l.lotId.transports = [{ time: 2.5, truck: 'TR-' + (100 + d), qtyUnit: 20, units: Math.round(kg / 20), temp: -1.5 }];
-    l.lotId.quantity = { unitType: 'Block', perUnit: 20, units: Math.round(kg / 20) };
+    l.lotId.quantity = { unitType: 'Carton', perUnit: 20, blocksPerUnit: 2, units: Math.round(kg / 20) };
     l.assessment.scores = { texture: 4, freshness: status === 'rejected' ? 2 : 4, scales: 3, bellyThick: 4, bellyStrength: status === 'rejected' ? 2 : 4, fat: 3 }; l.assessment.fatPct = 8.5; l.assessment.feed = { S: 3, M: 6, L: 4, XL: 2 }; l.assessment.feedNature = 'Animal'; l.assessment.histamine = { reception: 12, finished: 18 };
     l.parasite.fish = Array.from({ length: 20 }, () => { const n = rnd() < (status === 'rejected' ? 0.6 : 0.2) ? Math.ceil(rnd() * 4) : 0; return { Anisakis: { guts: n, meat: n > 2 ? 1 : 0, anus: 0, other: 0 } }; });
     const E = l.distribution.entries;

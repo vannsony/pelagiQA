@@ -180,3 +180,14 @@ V#.## = major . build (+0.01 per delivered build). History: V1.00–V1.05 (Justi
 
 ## V4.11
 - Fix: block photo camera no longer needs the phone turned sideways (works with rotation lock on). Portrait: 4:3 picture on top, tags in a 3-column grid, shutter at the bottom; landscape: tags on the right. No fullscreen / orientation lock.
+
+## V4.12
+- Fix: camera screen showed unstyled buttons with no image when the phone still had an older app.css cached. The camera now carries its own styles; the service worker downloads fresh files on each new version (no browser cache). "Starting camera..." / "No camera image" message in the picture area. Landscape: close at top-left, shutter above Library.
+
+## V4.13
+- Shared file names (PDF, JSON, JSON inside the PDF): YYYY-MM-DD_plant_lot number_status (production date, producer/plant, lot number, In-progress / Accepted / Conditional / Rejected).
+
+## v4.14
+- Inspector signature on the lot status page (finger signature, name and time added automatically); shown in the lot report and the PDF. QC inspector / QA manager lines removed.
+- Lot report: when the lot has no status yet, a floating decision bar (Accepted / Cond. accepted / Rejected) sets the status and opens the lot status page.
+- Bigger pictures: main block photo full width in the report; in the PDF a large block photo (up to 283x212 pt) with the other photos, comments and signature beside it, still one A4 page.

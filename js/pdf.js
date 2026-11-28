@@ -88,7 +88,7 @@ async function pdfBuild(page, attach, title) {
   const ab = new TextEncoder().encode(attach.text);
   obj(attBase, await stream(`/Type /EmbeddedFile /Subtype /application#2Fjson /Params << /Size ${ab.length} /ModDate (${pd}) >>`, ab));
   obj(attBase + 1, `<< /Type /Filespec /F (${pdfStr(attach.name)}) /UF (${pdfStr(attach.name)}) /EF << /F ${attBase} 0 R >> /Desc (Lot inspection data, JSON) /AFRelationship /Data >>`);
-  obj(attBase + 2, `<< /Title (${pdfStr(title)}) /Author (DENIS QA) /Producer (DENIS QA ${APP_VERSION}) /CreationDate (${pd}) >>`);
+  obj(attBase + 2, `<< /Title (${pdfStr(title)}) /Author (pelagiQA) /Producer (${APP_NAME} ${APP_VERSION}) /CreationDate (${pd}) >>`);
   const n = attBase + 3, xref = len;
   put(`xref\n0 ${n}\n0000000000 65535 f \n`); for (let i = 1; i < n; i++) put(`${String(offs[i]).padStart(10, '0')} 00000 n \n`);
   put(`trailer\n<< /Size ${n} /Root 1 0 R /Info ${attBase + 2} 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
@@ -210,19 +210,26 @@ async function lotPdf(lot) {
   /* ===== bottom: photos, comments, signatures, attachment note ===== */
   y = Math.max(leftEnd, y) + 16;
   const photos = (lot.inspections || []).flatMap((i) => [i.blockPhoto, ...(i.photos || []).map((p) => p?.img)]).filter(Boolean);
-  if (photos.length) {
-    head(M, y, 'Photos', photos.length > 4 ? `${Math.min(4, photos.length)} of ${photos.length} (all in the app / JSON)` : '', W); y += 7;
-    const pw = (W - 3 * 6) / 4, ph = pw * 0.75;
-    for (let k = 0; k < Math.min(4, photos.length); k++) { try { const j = await pdfJpeg(photos[k]); const s = Math.min(pw / j.w, ph / j.h); P.image(j, M + k * (pw + 6) + (pw - j.w * s) / 2, y + (ph - j.h * s) / 2, j.w * s, j.h * s); } catch {} }
-    y += ph + 18;
-  }
+  /* main block photo large on the left; other photos, comments and the inspector signature on the right — all kept on this page */
+  const bottom = PDFH - M - 14, avail = bottom - y - 10;
+  head(M, y, 'Inspected block', photos.length > 1 ? `${photos.length} photos` : '', W); y += 7;
+  const ph = Math.max(90, Math.min(212, avail - 6)), pw = ph * 4 / 3, RXb = M + pw + 12, RW = W - pw - 12;
+  if (photos.length) { try { const j = await pdfJpeg(photos[0], 800, 0.62); const s = Math.min(pw / j.w, ph / j.h); P.image(j, M, y, j.w * s, j.h * s); } catch {} }
+  else { P.rect(M, y, pw, ph, '#F3F6FB', '#E1E7F0', 4); P.text(M + pw / 2, y + ph / 2, 'No block photo', 8, { align: 'c', color: '#6B7A93' }); }
+  let ry = y;
+  const extra = photos.slice(1, 3);
+  if (extra.length) { const ew = (RW - 6) / 2, eh = ew * 0.75; for (let k = 0; k < extra.length; k++) { try { const j = await pdfJpeg(extra[k], 480, 0.55); const s = Math.min(ew / j.w, eh / j.h); P.image(j, RXb + k * (ew + 6), ry, j.w * s, j.h * s); } catch {} } ry += eh + 8; }
   const cm = (lot.comments || []).slice(-3);
-  if (cm.length && y < PDFH - 90) { head(M, y, 'Comments', '', W); y += 6; cm.forEach((c) => { if (y > PDFH - 70) return; P.text(M, y + 8, `${c.user} · ${fdt(c.ts)}: ${c.text}`, 7, { maxW: W }); y += 10; }); }
-  const sy = PDFH - M - 26;
-  P.line(M, sy, M + 200, sy, '#94A3B8'); P.line(PDFW - M - 200, sy, PDFW - M, sy, '#94A3B8');
-  P.text(M, sy + 9, 'QC inspector', 7, { color: '#6B7A93' }); P.text(PDFW - M - 200, sy + 9, 'QA manager', 7, { color: '#6B7A93' });
+  if (cm.length) { P.text(RXb, ry + 8, 'Comments', 8, { bold: true, color: '#0F2A5C' }); ry += 10; cm.forEach((c) => { if (ry > y + ph - 60) return; P.text(RXb, ry + 8, `${c.user} · ${fdt(c.ts)}: ${c.text}`, 6.8, { maxW: RW }); ry += 10; }); }
+  /* signature */
+  const sy = y + ph - 48;
+  P.text(RXb, sy, 'QC inspector', 7, { bold: true, color: '#6B7A93' });
+  const S = lot.signature;
+  if (S?.img) { try { const j = await pdfJpeg(S.img, 360, 0.7); const sh = 30, s = Math.min(RW * 0.7 / j.w, sh / j.h); P.image(j, RXb, sy + 4, j.w * s, j.h * s); } catch {} }
+  P.line(RXb, sy + 36, RXb + RW, sy + 36, '#94A3B8', 0.6);
+  P.text(RXb, sy + 45, S?.img ? `${S.name} · signed ${fdt(S.at)}` : 'Not signed', 7.5, { bold: !!S?.img, color: S?.img ? '#14213D' : '#B45309' });
   const data = lotJson(lot, { photos: false });
-  P.text(PDFW / 2, PDFH - M + 6, `DENIS QA ${APP_VERSION} · data attached in this PDF: ${data.fileName}`, 6, { align: 'c', color: '#6B7A93' });
+  P.text(PDFW / 2, PDFH - M + 6, `${APP_NAME} ${APP_VERSION} · data attached in this PDF: ${data.fileName}`, 6, { align: 'c', color: '#6B7A93' });
   const blob = await pdfBuild(P, { name: data.fileName, text: JSON.stringify(data, null, 1) }, `Lot ${lot.lotNumber || ''} - inspection report`);
   return { blob, name: `${lotFileBase(lot)}.pdf` };
 }

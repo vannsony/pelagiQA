@@ -194,10 +194,11 @@ App.route(/^lotreport-(\w+)$/, async (id) => {
     ${dist ? rs(`Size distribution · ${spName(lot, 0)}`, dist, 'all inspections') : ''}
     ${hasA || feed ? rs('Raw material assessment', scores + feed, g('score').v !== null ? `visual ${fmt(g('score').v, 1)} /5` : '') : ''}
     ${b.n ? rs('Belly resistance (BR)', `${brBar(lot.belly.values)}<div class="bline"><span><b>${fmt(b.avg, 1)}</b>avg</span><span><b>${fmt(b.median, 1)}</b>median</span><span><b>${fmt(b.std, 2)}</b>std</span><span><b>${fmt(b.min, 0)}–${fmt(b.max, 0)}</b>range</span><span><b>${b.n}</b>fish</span></div>${bellyHist(lot.belly.values)}`, 'scale 0–15') : ''}
-    ${photos.length ? rs('Photos', `<div class="pstrip">${photos.map((src) => `<img src="${src}" alt="">`).join('')}</div>`) : ''}
+    ${photos.length ? rs('Photos', `<img class="mainph" src="${photos[0]}" alt="Inspected block">${photos.length > 1 ? `<div class="phgrid">${photos.slice(1).map((src) => `<img src="${src}" alt="">`).join('')}</div>` : ''}`) : ''}
     ${(lot.comments || []).length ? rs('Comments', lot.comments.map((c) => `<p class="small"><b>${esc(c.user)}</b> · ${fdt(c.ts)}<br>${esc(c.text)}</p>`).join('')) : ''}
-    <div class="sign"><div>QC inspector</div><div>QA manager</div></div></div>`;
-  return { render: () => `<div class="screen" style="max-width:900px">${topbar('Lot report', { left: 'back', backTo: App.prev && !/^lotreport/.test(App.prev) ? App.prev : `lot-${id}-lotid`, right: `<button class="iconbtn" data-act="pr" aria-label="Print">${I.report}</button>` })}${html}<div class="pad no-print row" style="gap:8px"><button class="btn light sp" data-act="exh">Export HTML</button><button class="btn sp" data-act="pdf">PDF (A4)</button></div><div style="height:20px"></div></div>`, actions: { pr: printPage, pdf: () => lotPdfOut(lot), exh: () => exportHtml(`Lot report ${lot.lotNumber || ''}`.trim()) } };
+    ${lot.signature?.img ? `<div class="rsig"><img src="${lot.signature.img}" alt="Signature"><div><b>${esc(lot.signature.name)}</b><span>QC inspector · signed ${fdt(lot.signature.at)}</span></div></div>` : `<div class="rsig none">Not signed yet — sign on the lot status page.</div>`}</div>`;
+  const undecided = (lot.status || 'in_progress') === 'in_progress' && App.can('lotStatus', true);
+  return { render: () => `<div class="screen" style="max-width:900px">${topbar('Lot report', { left: 'back', backTo: App.prev && !/^lotreport/.test(App.prev) ? App.prev : `lot-${id}-lotid`, right: `<button class="iconbtn" data-act="pr" aria-label="Print">${I.report}</button>` })}${html}<div class="pad no-print row" style="gap:8px"><button class="btn light sp" data-act="exh">Export HTML</button><button class="btn sp" data-act="pdf">PDF (A4)</button></div><div style="height:20px"></div>${undecided ? `<div class="decide"><span>Lot decision</span><div><button class="d-a" data-act="decide" data-s="accepted">Accepted</button><button class="d-c" data-act="decide" data-s="conditional">Cond. accepted</button><button class="d-r" data-act="decide" data-s="rejected">Rejected</button></div></div><div style="height:96px"></div>` : ''}</div>`, actions: { decide: async (el) => { const st2 = el.dataset.s; lot.allocation = lot.allocation || {}; lot.allocation.status = st2; lot.status = st2; await DB.put('lots', lot); App.go(`lot-${lot.id}-status`); setTimeout(() => { if (App.view?.rec?.id === lot.id) onLotDecided(App.view.rec); }, 500); }, pr: printPage, pdf: () => lotPdfOut(lot), exh: () => exportHtml(`Lot report ${lot.lotNumber || ''}`.trim()) } };
 });
 
 /* ---------- HTML export: one self-contained file (styles, logo, icons and charts inline) ---------- */
@@ -226,11 +227,11 @@ async function exportHtml(title, subtitle = '') {
     const tipJs = `(function(){var t=document.createElement('div');t.className='viztip';document.body.appendChild(t);function s(e,x,y){t.textContent=e.dataset.tip;t.style.display='block';var w=t.offsetWidth;t.style.left=Math.max(6,Math.min(innerWidth-w-6,x-w/2))+'px';t.style.top=Math.max(6,y-44)+'px'}document.addEventListener('pointerover',function(e){var el=e.target.closest&&e.target.closest('[data-tip]');if(el&&e.pointerType==='mouse')s(el,e.clientX,e.clientY);else if(!el)t.style.display='none'});document.addEventListener('pointerdown',function(e){var el=e.target.closest&&e.target.closest('[data-tip]');if(el)s(el,e.clientX,e.clientY);else t.style.display='none'});addEventListener('scroll',function(){t.style.display='none'},{passive:true})})();`;
     const html = `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${esc(title)}</title><meta name="generator" content="DENIS QA">
+<title>${esc(title)}</title><meta name="generator" content="pelagiQA">
 <style>${css}
 body{background:#f3f5f9}.screen{min-height:auto;margin:0 auto}.export-foot{text-align:center;font-size:11px;color:#5d6a80;padding:16px}
 </style></head><body>
-<div class="screen" style="max-width:900px">${head}${node.innerHTML}<div class="export-foot">ĐENIS · Maison fondée en 1862 — exported from DENIS QA</div></div>
+<div class="screen" style="max-width:900px">${head}${node.innerHTML}<div class="export-foot">ĐENIS · Maison fondée en 1862 — exported from pelagiQA</div></div>
 <script>${tipJs}<\/script></body></html>`;
     const name = `${title.replace(/[^\w\-]+/g, '_').replace(/_+/g, '_')}_${today()}.html`;
     try {

@@ -1,6 +1,7 @@
 /* DENIS QA — core: storage, routing, binding, dialogs, shared widgets */
 'use strict';
-const APP_VERSION = 'V4.13';
+const APP_NAME = 'pelagiQA';
+const APP_VERSION = 'v4.14';
 
 /* ================= utilities ================= */
 /* single-file build: images are embedded in window.ASSETS and swapped in after each render */

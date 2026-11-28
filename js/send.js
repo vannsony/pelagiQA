@@ -35,7 +35,7 @@ function lotJson(lot, o = {}) {
   const grades = (l) => Object.entries(App.specs.sizes[fishSpecName(l, lotSpecies(l, 0))] || {});
   const b = bellyStats(lot);
   const data = {
-    app: 'DENIS QA', appVersion: APP_VERSION, format: 'lot-inspection', formatVersion: 1, exported: new Date().toISOString(), exportedBy: fullName(App.user),
+    app: APP_NAME, appVersion: APP_VERSION, format: 'lot-inspection', formatVersion: 1, exported: new Date().toISOString(), exportedBy: fullName(App.user),
     lot: {
       id: lot.id, lotNumber: lot.lotNumber || null, productionDate: lot.productionDate || null,
       producer: lot.lotId?.producer || null, fishType: lot.lotId?.fishType || null, productType: lot.lotId?.productType || null,
@@ -103,7 +103,7 @@ window.addEventListener('online', () => flushOutbox());
 async function shareJson(data) {
   const text = JSON.stringify(data, null, 1);
   const file = new File([text], data.fileName, { type: 'application/json' });
-  const title = data.lot ? `Lot ${data.lot.lotNumber || ''} — ${statusLabel(data.decision.status)}` : `DENIS QA — ${data.lots.length} lots`;
+  const title = data.lot ? `Lot ${data.lot.lotNumber || ''} — ${statusLabel(data.decision.status)}` : `${APP_NAME} — ${data.lots.length} lots`;
   try {
     if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title, text: data.lot ? `${title} · ${data.lot.producer || ''} · ${fdate(data.lot.productionDate)}` : title }); return true; }
   } catch (e) { if (e && e.name === 'AbortError') return false; }
@@ -133,8 +133,8 @@ async function sendLotNow(lot) {
   await shareJson(full);
 }
 async function shareLots(lots) {
-  const data = { app: 'DENIS QA', format: 'lots-inspection', formatVersion: 1, exported: new Date().toISOString(), exportedBy: fullName(App.user), lots: lots.map((l) => lotJson(l, { photos: true })) };
-  data.fileName = `${today()}_${lots.length}-lots_DENIS-QA.json`;
+  const data = { app: APP_NAME, format: 'lots-inspection', formatVersion: 1, exported: new Date().toISOString(), exportedBy: fullName(App.user), lots: lots.map((l) => lotJson(l, { photos: true })) };
+  data.fileName = `${today()}_${lots.length}-lots_pelagiQA.json`;
   await shareJson(data);
 }
 const sizeTxt = (d) => { const n = JSON.stringify(d).length; return n > 1e6 ? fmt(n / 1048576, 1, ' MB') : fmt(n / 1024, 0, ' kB'); };
@@ -144,7 +144,7 @@ const GAS_CODE = `// Google Apps Script — saves each lot file in a Drive folde
 const FOLDER_ID = 'PASTE_THE_DRIVE_FOLDER_ID_HERE';
 function doPost(e) {
   const body = e.postData.contents;
-  let name = 'DENIS_QA_' + new Date().toISOString() + '.json';
+  let name = 'pelagiQA_' + new Date().toISOString() + '.json';
   try { name = JSON.parse(body).fileName || name; } catch (err) {}
   DriveApp.getFolderById(FOLDER_ID).createFile(name, body, 'application/json');
   return ContentService.createTextOutput('ok');
@@ -169,7 +169,7 @@ App.route(/^send-settings$/, async () => {
       ...EditActions,
       sjtest: async () => {
         await App.flush(); if (!cfg.webhook) return toast('Enter the web-app URL first');
-        try { await postJson(cfg.webhook, { app: 'DENIS QA', format: 'test', fileName: `DENIS_QA_test_${today()}.json`, sent: new Date().toISOString(), by: fullName(App.user) }); toast('Test sent — check the folder'); }
+        try { await postJson(cfg.webhook, { app: APP_NAME, format: 'test', fileName: `pelagiQA_test_${today()}.json`, sent: new Date().toISOString(), by: fullName(App.user) }); toast('Test sent — check the folder'); }
         catch { toast('Could not reach the URL (network or address)'); }
       },
       sjflush: async () => { const n = await flushOutbox(true); toast(n ? `${n} file(s) sent` : 'Still no network'); App.rerender(); },

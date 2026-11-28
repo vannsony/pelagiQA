@@ -8,7 +8,7 @@ function webShell(active, inner) {
 const AdminActions = { about: () => aboutModal() };
 async function aboutModal() {
   const [u, l, i, c] = await Promise.all(['users', 'lots', 'inspections', 'cold'].map((s) => DB.all(s)));
-  openModal({ title: 'About DENIS QA', focus: false, body: () => `<p><b>DENIS QA</b> — Maison Denis quality control and cold chain storage app — <b>${APP_VERSION}</b>.</p><table class="t"><tr><td>Users</td><td class="num">${u.length}</td></tr><tr><td>Lots</td><td class="num">${l.length}</td></tr>${FEATURES.cli ? `<tr><td>Container inspections</td><td class="num">${i.length}</td></tr>` : ''}<tr><td>Cold chain readings</td><td class="num">${c.length}</td></tr><tr><td>Storage</td><td>${DB.mode === 'idb' ? 'On this device (IndexedDB)' : DB.mode === 'ls' ? 'On this device (local storage)' : 'Memory only — data is lost on reload'}</td></tr></table><p class="small muted">Data is stored on this device only. Use “Export backup” from the home menu to keep a copy or move it to another device.</p>`, buttons: [['Close', 'close']] });
+  openModal({ title: 'About pelagiQA', focus: false, body: () => `<p><b>pelagiQA</b> — Maison Denis quality control and cold chain storage app — <b>${APP_VERSION}</b>.</p><table class="t"><tr><td>Users</td><td class="num">${u.length}</td></tr><tr><td>Lots</td><td class="num">${l.length}</td></tr>${FEATURES.cli ? `<tr><td>Container inspections</td><td class="num">${i.length}</td></tr>` : ''}<tr><td>Cold chain readings</td><td class="num">${c.length}</td></tr><tr><td>Storage</td><td>${DB.mode === 'idb' ? 'On this device (IndexedDB)' : DB.mode === 'ls' ? 'On this device (local storage)' : 'Memory only — data is lost on reload'}</td></tr></table><p class="small muted">Data is stored on this device only. Use “Export backup” from the home menu to keep a copy or move it to another device.</p>`, buttons: [['Close', 'close']] });
 }
 const adminOnly = () => { if (!App.user.admin) { toast('Administrators only'); App.go('home'); return false; } return true; };
 
@@ -86,8 +86,8 @@ App.route(/^admin-user-(\w+)$/, async (id) => {
 });
 function appUrl() { return location.href.split('#')[0]; }
 function invitationModal(u, pw, isNew) {
-  const subject = 'Your DENIS QA account';
-  const body = `Hello ${u.firstName},\n\n${isNew ? 'An account has been created for you on the DENIS QA app' : 'Your DENIS QA password has been reset'}.\n\nApp link (open it on your phone, then "Add to Home screen" / "Install app"):\n${appUrl()}\n\nUsername: ${u.username}\nTemporary password: ${pw}\n\nYou will be asked to choose your own password at the first connection.\nYour data is processed according to the Maison Denis privacy policy.\n\nBest regards,\n${fullName(App.user)}`;
+  const subject = 'Your pelagiQA account';
+  const body = `Hello ${u.firstName},\n\n${isNew ? 'An account has been created for you on the pelagiQA app' : 'Your pelagiQA password has been reset'}.\n\nApp link (open it on your phone, then "Add to Home screen" / "Install app"):\n${appUrl()}\n\nUsername: ${u.username}\nTemporary password: ${pw}\n\nYou will be asked to choose your own password at the first connection.\nYour data is processed according to the Maison Denis privacy policy.\n\nBest regards,\n${fullName(App.user)}`;
   openModal({
     title: isNew ? 'User created' : 'Password reset', wide: true, focus: false, dismiss: false,
     body: () => `<p>Temporary password for <b>${esc(u.username)}</b>: <code style="font-size:18px;background:#eef2fa;padding:3px 8px;border-radius:4px">${esc(pw)}</code></p><p class="small muted">It is shown only once. Send it to the user with the invitation below (to ${esc(u.email)}).</p><textarea style="width:100%;height:220px;font-size:13px" readonly>${esc(body)}</textarea>

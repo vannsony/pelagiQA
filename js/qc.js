@@ -731,8 +731,10 @@ QCS.status = {
     return `${!FEATURES.allocation ? '' : sec('sz', 'Size allocation', `<div class="chips">${chips}</div>${A.sizes.length ? `<div class="grid3" style="margin-top:10px">${pcts}</div>${bar}<p class="small" data-calc="sztot"></p>` : '<p class="hint">Select the size categories allocated to this lot.</p>'}`)}
     ${sec('ls', 'Lot status', `${F.status('allocation.status', lot)}${F.area('allocation.conditions', 'Conditions, if any', lot)}${F.area('allocation.factoryComments', 'Comments for factory', lot)}<div class="grid3" style="align-items:end">${F.select('allocation.grading', 'Grading', lot, REF.grading)}${F.check('allocation.bypassFifo', 'By-pass FIFO', lot)}${F.text('allocation.alphaCode', 'Producer alpha code', lot)}</div>`)}
     ${sec('nc', 'Non-conformances', `<div class="row"><b style="color:var(--blue)" class="sp">Non-conformance?</b>${F.seg('allocation.nc', lot, [['yes', 'Yes'], ['no', 'No']])}</div>${A.nc === 'yes' ? F.area('allocation.ncDesc', 'Description of out-of-specification defects encountered', lot) + F.area('allocation.approval', 'Explanation of the lot approval', lot) : ''}`)}
-    <div class="pad"><button class="btn block" data-act="go" data-to="lotreport-${lot.id}">View lot summary report</button></div>`;
+    ${sec('sig', 'Inspector signature', sigBlock(lot))}
+    <div class="pad"><button class="btn block" data-act="go" data-to="lotreport-${lot.id}">View lot report</button></div>`;
   },
+  after(lot) { sigInit(); },
   calc(lot) {
     const A = lot.allocation; const t = sum(A.sizes.map((s) => A.pct[s]));
     const cols = ['#3c71cd', '#f39324', '#2e9a47', '#8e3fb0', '#c62828', '#0aa', '#777', '#b58900', '#012666'];
@@ -740,6 +742,9 @@ QCS.status = {
   },
   onChange(lot, v, p) { if (p === 'allocation.status') lot.status = lot.allocation.status || 'in_progress'; },
   actions: {
+    sigclr: () => { const c = $('.sigpad'); if (c) { c.getContext('2d').clearRect(0, 0, c.width, c.height); c.dataset.ink = ''; } },
+    sigredo: async () => { const lot = App.view.rec; if (lot.signature?.img && !(await confirmBox('Replace the signature?', 'Sign again'))) return; delete lot.signature; App.dirty(); App.rerender(); },
+    sigok: () => { const lot = App.view.rec, c = $('.sigpad'); if (!c || !c.dataset.ink) return toast('Sign in the box first'); lot.signature = { name: fullName(App.user), at: new Date().toISOString(), img: sigTrim(c) }; App.dirty(); App.rerender(); toast('Signature saved'); },
     szt: (el) => {
       const A = App.view.rec.allocation, s = el.dataset.s;
       A.sizes = A.sizes.includes(s) ? A.sizes.filter((x) => x !== s) : [...A.sizes, s];
@@ -773,3 +778,34 @@ function specsTables(edit) {
   <h4>• WR weight specs per cut type (g)</h4>${Object.keys(S.sizes).map((sp) => `<div class="card"><b style="color:var(--blue)">${esc(sp.toUpperCase())}</b><div class="tablewrap"><table class="t specs"><thead><tr><th>Cut type</th><th class="num">Min (g)</th><th class="num">Max (g)</th></tr></thead><tbody>
   ${Object.entries(S.sizes[sp]).map(([cut, r]) => `<tr><td>${esc(cut)}</td>${['wmin', 'wmax'].map((k) => `<td class="num">${inp(`sizes.${sp}.${cut}.${k}`, r[k])}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`).join('')}`;
 }
+
+/* ---------- inspector signature (drawn with the finger, name and time added automatically) ---------- */
+function sigBlock(lot) {
+  const S = lot.signature;
+  return S?.img ? `<div class="sigdone"><img src="${S.img}" alt="Signature"><div class="sigmeta"><b>${esc(S.name)}</b><span>QC inspector · signed ${fdt(S.at)}</span></div><button class="btn light" data-act="sigredo">Sign again</button></div>`
+    : `<div class="sigwrap"><canvas class="sigpad" width="900" height="300" aria-label="Signature box"></canvas><span class="sigline">${esc(fullName(App.user))}</span></div>
+       <div class="row" style="gap:8px;margin-top:8px"><button class="btn light" data-act="sigclr">Clear</button><button class="btn sp" data-act="sigok">Validate signature</button></div>
+       <p class="hint" style="margin:6px 0 0">Signed as <b>${esc(fullName(App.user))}</b> (inspector name, ⋮ menu on Home). Date and time are added automatically.</p>`;
+}
+function sigInit(c) {
+  c = c || $('.sigpad'); if (!c || c._init) return; c._init = 1;
+  const g = c.getContext('2d'); g.lineWidth = 5; g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = '#0F2A5C';
+  let on = false, lx = 0, ly = 0;
+  const pt = (e) => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) * c.width / r.width, (e.clientY - r.top) * c.height / r.height]; };
+  c.addEventListener('pointerdown', (e) => { e.preventDefault(); on = true; [lx, ly] = pt(e); try { c.setPointerCapture(e.pointerId); } catch {} g.beginPath(); g.arc(lx, ly, 2.5, 0, 7); g.fillStyle = '#0F2A5C'; g.fill(); c.dataset.ink = '1'; });
+  c.addEventListener('pointermove', (e) => { if (!on) return; const [x, y] = pt(e); g.beginPath(); g.moveTo(lx, ly); g.lineTo(x, y); g.stroke(); lx = x; ly = y; c.dataset.ink = '1'; });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => c.addEventListener(ev, () => (on = false)));
+}
+/* crop the drawing to its ink and keep it small (PNG, transparent) */
+function sigTrim(c) {
+  const g = c.getContext('2d'), d = g.getImageData(0, 0, c.width, c.height).data; let x0 = c.width, y0 = c.height, x1 = 0, y1 = 0;
+  for (let y = 0; y < c.height; y += 2) for (let x = 0; x < c.width; x += 2) if (d[(y * c.width + x) * 4 + 3] > 20) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 <= x0) return c.toDataURL('image/png');
+  const p = 8, w = Math.min(c.width, x1 - x0 + 2 * p), h = Math.min(c.height, y1 - y0 + 2 * p), s = Math.min(1, 480 / w);
+  const o = document.createElement('canvas'); o.width = Math.round(w * s); o.height = Math.round(h * s);
+  o.getContext('2d').drawImage(c, Math.max(0, x0 - p), Math.max(0, y0 - p), w, h, 0, 0, o.width, o.height);
+  return o.toDataURL('image/png');
+}
+
+/* the pad wires itself on first touch, whatever re-rendered it */
+document.addEventListener('pointerdown', (e) => { const c = e.target.closest?.('.sigpad'); if (c && !c._init) { sigInit(c); c.dispatchEvent(new PointerEvent('pointerdown', e)); } }, true);
