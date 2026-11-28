@@ -252,7 +252,48 @@ function analysisView(lot, ins, st) {
 /* ---------- guided camera for the block photo ----------
    landscape 4:3 preview (exactly what is saved); good fish zone on the left, discrepancy zone on the right;
    one tag button per category found in the count, dragged onto its pile before shooting — tags are written on the photo */
+/* camera styles live here (not only in app.css) so the camera always looks right, even if an older app.css is still cached */
+const CAM_CSS = `
+.gcam{position:fixed;inset:0;z-index:1000;background:#000;color:#fff;display:flex;flex-direction:row;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;font-family:inherit}
+.gcam *{box-sizing:border-box}
+.gcam .gc-stage{flex:1 1 auto;min-width:0;min-height:0;display:flex;align-items:center;justify-content:center;padding:8px;background:#000}
+.gcam .gc-box{position:relative;aspect-ratio:4/3;height:100%;max-width:100%;max-height:100%;overflow:hidden;border-radius:10px;background:#1a1a1a}
+.gcam video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.gcam .gc-zone{position:absolute;top:3%;bottom:3%;width:45.5%;border:2.5px dashed;border-radius:12px;pointer-events:none;display:flex;justify-content:center}
+.gcam .gc-zone span{font-weight:800;font-size:13px;letter-spacing:.06em;margin-top:6px;text-shadow:0 1px 3px rgba(0,0,0,.85)}
+.gcam .gc-zone.l{left:2%;border-color:#22C55E;background:rgba(34,197,94,.10);color:#BBF7D0}
+.gcam .gc-zone.r{right:2%;border-color:#F43F5E;background:rgba(244,63,94,.08);color:#FECDD3}
+.gcam .gc-tags{position:absolute;inset:0}
+.gcam .gc-wait{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;color:#C7D6F2;font-size:14px;padding:20px;line-height:1.4}
+.gcam .gc-tag{position:absolute;transform:translate(-50%,-50%);background:var(--c);color:#fff;border:2px solid #fff;border-radius:9px;padding:5px 10px;font-size:15px;font-weight:800;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.5);touch-action:none}
+.gcam .gc-tag b{margin-right:5px}
+.gcam .gc-tag.ghost{position:fixed;z-index:5;pointer-events:none;opacity:.95;transform:translate(-50%,-130%)}
+.gcam .gc-panel{flex:none;width:140px;display:flex;flex-direction:column;gap:8px;padding:12px 10px;background:#0F2A5C;color:#fff}
+.gcam .gc-x{position:absolute;top:12px;right:12px;z-index:3;width:44px;height:44px;border-radius:50%;border:0;background:rgba(0,0,0,.55);color:#fff;font-size:20px;line-height:44px;padding:0}
+.gcam .gc-hint{font-size:12px;line-height:1.3;color:#C7D6F2}
+.gcam .gc-list{flex:1 1 auto;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:6px}
+.gcam .gc-chip{display:grid;grid-template-columns:1fr auto;align-items:center;gap:0 6px;background:#fff;color:#14213D;border:0;border-left:6px solid var(--c);border-radius:9px;padding:8px 9px;font:inherit;text-align:left;touch-action:none;-webkit-appearance:none;appearance:none}
+.gcam .gc-chip b{font-size:15px;font-weight:800;color:var(--c)}
+.gcam .gc-chip span{font-weight:800;font-size:15px;color:#14213D}
+.gcam .gc-chip small{grid-column:1/3;font-size:10px;color:#6B7A93}
+.gcam .gc-chip.placed{opacity:.4}
+.gcam .gc-foot{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.gcam .gc-shot{width:68px;height:68px;flex:none;border-radius:50%;border:5px solid #fff;background:#fff;box-shadow:inset 0 0 0 4px #0F2A5C;padding:0;-webkit-appearance:none;appearance:none}
+.gcam .gc-shot:active{background:#cfd8e6}
+.gcam .gc-lib{border:1.5px solid rgba(255,255,255,.65);background:transparent;color:#fff;border-radius:9px;padding:7px 8px;font:inherit;font-size:12px;-webkit-appearance:none;appearance:none}
+.gcam .gc-foot span{display:none}
+@media (orientation:landscape){.gcam .gc-x{left:12px;right:auto}.gcam .gc-foot{flex-direction:column-reverse;gap:6px}.gcam .gc-lib{width:100%}}
+@media (orientation:portrait){
+  .gcam{flex-direction:column}
+  .gcam .gc-stage{flex:none;padding:6px}
+  .gcam .gc-box{width:100%;height:auto}
+  .gcam .gc-panel{flex:1 1 auto;width:auto;min-height:0;padding:10px 12px calc(12px + env(safe-area-inset-bottom))}
+  .gcam .gc-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:min-content;align-content:start}
+  .gcam .gc-shot{width:76px;height:76px}
+  .gcam .gc-foot span{display:block;width:52px}
+}`;
 async function blockCamera(lot, ins) {
+  if (!document.getElementById('cam-css')) { const st = document.createElement('style'); st.id = 'cam-css'; st.textContent = CAM_CSS; document.head.appendChild(st); }
   const x = inspStats(lot, ins);
   const sevC = (k) => (k === 'ok' ? '#16A34A' : critSpec(k).rej >= 60 ? '#E11D48' : critSpec(k).rej >= 15 ? '#F97316' : '#CA8A04');
   const tags = [
@@ -266,8 +307,8 @@ async function blockCamera(lot, ins) {
   if (!navigator.mediaDevices?.getUserMedia) { toast('Camera not available here — choose from the library'); return fallback(); }
   const root = document.createElement('div'); root.className = 'gcam';
   root.innerHTML = `<div class="gc-stage"><div class="gc-box"><video playsinline muted autoplay></video>
-      <div class="gc-zone l"><span>GOOD FISH</span></div><div class="gc-zone r"><span>DISCREPANCIES</span></div><div class="gc-tags"></div></div></div>
-    <div class="gc-panel"><button type="button" class="gc-x" aria-label="Close">✕</button>
+      <div class="gc-wait">Starting camera…</div><div class="gc-zone l"><span>GOOD FISH</span></div><div class="gc-zone r"><span>DISCREPANCIES</span></div><div class="gc-tags"></div></div></div>
+    <button type="button" class="gc-x" aria-label="Close">✕</button><div class="gc-panel">
       <div class="gc-hint">Drag each tag onto its pile, then shoot. Works upright or sideways.</div>
       <div class="gc-list">${tags.map((t) => `<button type="button" class="gc-chip" data-id="${t.id}" style="--c:${t.c}"><b>${esc(t.code)}</b><span>${t.n}</span>${t.l ? `<small>${esc(t.l)}</small>` : ''}</button>`).join('')}</div>
       <div class="gc-foot"><button type="button" class="gc-lib">Library</button><button type="button" class="gc-shot" aria-label="Take the picture"></button><span></span></div></div>`;
@@ -300,7 +341,10 @@ async function blockCamera(lot, ins) {
   root.querySelector('.gc-lib').onclick = async () => { await close(); fallback(); };
   try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false }); }
   catch (e) { await close(); toast('Camera not allowed — choose from the library'); return fallback(); }
-  const v = root.querySelector('video'); v.srcObject = stream; try { await v.play(); } catch {}
+  const v = root.querySelector('video'); v.muted = true; v.setAttribute('playsinline', ''); v.srcObject = stream;
+  v.addEventListener('playing', () => root.querySelector('.gc-wait')?.remove(), { once: true });
+  try { await v.play(); } catch {}
+  setTimeout(() => { if (root.isConnected && !v.videoWidth) { const w = root.querySelector('.gc-wait'); if (w) w.innerHTML = 'No camera image.<br>Close (✕) and use Library, or allow the camera for this site.'; } }, 6000);
   root.querySelector('.gc-shot').onclick = async () => {
     const vw = v.videoWidth, vh = v.videoHeight; if (!vw) return;
     /* VGA 640 × 480 = centre 4:3 crop of the camera image, exactly the preview box */

@@ -18,14 +18,14 @@ icon = data_uri('assets/icons/icon-192.png')
 scripts = re.findall(r'<script src="([^"]+)"></script>', html)
 js = []
 for s in scripts:
-    code = open(f'{APP}/{s}', encoding='utf-8').read()
+    code = open(f'{APP}/{s.split("?")[0]}', encoding='utf-8').read()
     assert '</script' not in code.lower(), s
     js.append(f'<script>/* {s} */\n{code}\n</script>')
 head_extra = f'<style id="appcss">{css}</style>\n<link rel="icon" type="image/png" href="{icon}">\n<link rel="apple-touch-icon" href="{icon}">'
 html = re.sub(r'<link rel="manifest"[^>]*>\n?', '', html)
 html = re.sub(r'<link rel="icon"[^>]*>\n?', '', html)
 html = re.sub(r'<link rel="apple-touch-icon"[^>]*>\n?', '', html)
-html = html.replace('<link rel="stylesheet" href="app.css">', head_extra)
+html = re.sub(r'<link rel="stylesheet" href="app\.css[^"]*">', lambda m: head_extra, html)
 html = html.replace('src="assets/logo.png"', f'src="{assets["assets/logo.png"]}"')
 boot = f'<script>window.__BUNDLE=true;window.ASSETS={json.dumps(assets)};</script>'
 first = True

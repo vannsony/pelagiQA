@@ -224,7 +224,7 @@ async function lotPdf(lot) {
   const data = lotJson(lot, { photos: false });
   P.text(PDFW / 2, PDFH - M + 6, `DENIS QA ${APP_VERSION} · data attached in this PDF: ${data.fileName}`, 6, { align: 'c', color: '#6B7A93' });
   const blob = await pdfBuild(P, { name: data.fileName, text: JSON.stringify(data, null, 1) }, `Lot ${lot.lotNumber || ''} - inspection report`);
-  return { blob, name: `DENIS_QA_${(lot.lotNumber || lot.id).replace(/[^\w.-]+/g, '_')}_${today()}.pdf` };
+  return { blob, name: `${lotFileBase(lot)}.pdf` };
 }
 async function lotPdfOut(lot) {
   toast('Building PDF…');

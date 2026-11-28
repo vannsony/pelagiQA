@@ -6,6 +6,13 @@
 const SEND_DEFAULT = { webhook: '', share: true, photos: true, auto: true };
 const sendCfg = () => (App.specs.send = Object.assign({}, SEND_DEFAULT, App.specs.send || {}));
 
+/* shared file names: YYYY-MM-DD_plant_lot number_status (date = production date, plant = producer) */
+const fnPart = (s) => String(s || '').trim().replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, '-') || 'NA';
+function lotFileBase(lot) {
+  const d = (lot.productionDate || today()).slice(0, 10);
+  const st = { in_progress: 'In-progress', accepted: 'Accepted', rejected: 'Rejected', conditional: 'Conditional' }[lot.status || 'in_progress'] || lot.status;
+  return `${d}_${fnPart(lot.lotId?.producer || lot.lotId?.plant)}_${fnPart(lot.lotNumber)}_${st}`;
+}
 /* ---------- the JSON ---------- */
 function lotJson(lot, o = {}) {
   const ph = !!o.photos;
@@ -67,7 +74,7 @@ function lotJson(lot, o = {}) {
     photos: ph ? photos : undefined,
     photoCount: photos.length,
   };
-  data.fileName = `DENIS_QA_${(lot.lotNumber || lot.id).replace(/[^\w.-]+/g, '_')}_${data.decision.status}_${today()}.json`;
+  data.fileName = `${lotFileBase(lot)}.json`;
   return data;
 }
 
@@ -127,7 +134,7 @@ async function sendLotNow(lot) {
 }
 async function shareLots(lots) {
   const data = { app: 'DENIS QA', format: 'lots-inspection', formatVersion: 1, exported: new Date().toISOString(), exportedBy: fullName(App.user), lots: lots.map((l) => lotJson(l, { photos: true })) };
-  data.fileName = `DENIS_QA_${lots.length}_lots_${today()}.json`;
+  data.fileName = `${today()}_${lots.length}-lots_DENIS-QA.json`;
   await shareJson(data);
 }
 const sizeTxt = (d) => { const n = JSON.stringify(d).length; return n > 1e6 ? fmt(n / 1048576, 1, ' MB') : fmt(n / 1024, 0, ' kB'); };
