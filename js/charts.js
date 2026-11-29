@@ -153,6 +153,9 @@ const fdurD = (h) => (h === null || h === undefined ? '–' : h >= 24 ? `${Math.
    stacked histogram of the target fish (good fish green at the bottom, defects stacked above), bin step 1–50 g,
    axis from the lightest to the heaviest fish; two cursors select a zone → share of fish inside it */
 const ZSTEPS = [1, 5, 10, 25, 50, 100];
+/* count zone in pieces per kg, remembered on the phone (same for every lot) */
+const pkGet = () => { try { return JSON.parse(localStorage.getItem('dqa-pkzone') || '{}'); } catch { return {}; } };
+const pkSet = (o) => { try { localStorage.setItem('dqa-pkzone', JSON.stringify(o)); } catch {} };
 const CAT_COL = { ok: '#12A150', xs: '#EAB308', hd: '#2a78d6', bb: '#eb6834', lbb: '#f2a541', soft: '#8e3fb0', ox: '#b58900', ld: '#d03b3b', mash: '#6d4c41', brk: '#00897b', fb: '#5c6bc0', oc: '#9e9e9e', gc: '#9e9e9e', fwg: '#9e9e9e', tails: '#9e9e9e', t1: '#9e9e9e' };
 Charts.zoneMem = {};
 Charts.zone = function (fish, o = {}) {
@@ -181,6 +184,10 @@ Charts.zone = function (fish, o = {}) {
             ${ZSTEPS.map((n, i) => `<span class="zs-dot" data-i="${i}" style="position:absolute;left:${i / (ZSTEPS.length - 1) * 100}%;top:17px;transform:translate(-50%,-50%);width:16px;height:16px;border-radius:50%;border:2.5px solid #2567CF;background:#fff;box-sizing:border-box;transition:all .12s"></span><b style="position:absolute;left:${i / (ZSTEPS.length - 1) * 100}%;top:30px;transform:translateX(-50%);font-size:10.5px;color:#6B7A93">${n}</b>`).join('')}
           </div></div><b class="zsv" style="min-width:42px;text-align:right;color:#2567CF">${cfg.step} g</b></div>
       <input type="hidden" class="zs" value="${cfg.step}"></div>
+    <div class="zt-pk" style="margin-top:10px;border-top:1px dashed #c9d6ee;padding-top:8px">
+      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px;font-weight:700;color:#0F2A5C"><span style="display:inline-block;width:14px;height:10px;border:2px dashed #7C3AED;border-radius:2px"></span>Count zone <span style="font-weight:500;color:#6B7A93">pcs/kg</span>
+        <input class="pkmin" inputmode="decimal" placeholder="min" value="${pkGet().min ?? ''}" aria-label="Minimum pieces per kg" style="width:62px;padding:6px 8px;border:1.5px solid #c9d6ee;border-radius:8px;font:inherit;font-size:14px">–<input class="pkmax" inputmode="decimal" placeholder="max" value="${pkGet().max ?? ''}" aria-label="Maximum pieces per kg" style="width:62px;padding:6px 8px;border:1.5px solid #c9d6ee;border-radius:8px;font:inherit;font-size:14px"></div>
+      <div class="pk-res" style="margin-top:6px"></div></div>
     ${grades.length ? `<div class="zt-g">${grades.map((g) => `<button type="button" data-a="${g.a}" data-b="${g.b}">${esc(g.l)}<small>${g.a}–${g.b} g</small></button>`).join('')}<button type="button" data-all="1">All</button></div>` : ''}
   </div>`;
 };
@@ -208,6 +215,8 @@ function zoneUpdate(z, src) {
     const x0 = lo + i * step, x1 = x0 + step, inZ = x1 > a && x0 < b; let y = H;
     cats.forEach(([k, l]) => { const n = bn[k]; if (!n) return; const h = n / top * (H - 4); y -= h; svg += `<rect x="${i * bw + gap / 2}" y="${y}" width="${Math.max(0.4, bw - gap)}" height="${h}" fill="${CAT_COL[k] || '#999'}" opacity="${inZ ? 1 : 0.25}"><title>${x0}–${x1} g · ${l}: ${unit(n)}</title></rect>`; });
   });
+  const pkz = pkGet(), pmin = num(pkz.min), pmax = num(pkz.max), ga = pmax > 0 ? 1000 / pmax : null, gb = pmin > 0 ? 1000 / pmin : null;
+  if (ga !== null || gb !== null) { const x1 = xs(Math.max(lo, ga ?? lo)), x2 = xs(Math.min(hi, gb ?? hi)); if (x2 > x1) svg += `<rect x="${x1}" y="1" width="${x2 - x1}" height="${H - 2}" fill="rgba(124,58,237,.06)" stroke="#7C3AED" stroke-width="1.4" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"/>`; }
   z.querySelector('svg').innerHTML = svg + `<line x1="0" x2="${W}" y1="${H - 0.5}" y2="${H - 0.5}" class="vz-base"/>`;
   z.querySelector('.zt-ymax').textContent = unit(top);
   /* x ticks every "nice" multiple of the step */
@@ -224,11 +233,23 @@ function zoneUpdate(z, src) {
   z.querySelector('.zt-leg').innerHTML = cats.map(([k, l]) => `<span><i style="background:${CAT_COL[k] || '#999'}"></i>${esc(l)} <b>${mode === 'wt' ? (inF.filter((x) => x[1] === k).reduce((s2, x) => s2 + x[0], 0) / wAll * 100).toFixed(1) + '%' : inF.filter((x) => x[1] === k).length}</b></span>`).join('');
   z.querySelectorAll('.zt-g button').forEach((e) => { if (e.dataset.all) { e.dataset.a = lo; e.dataset.b = hi; } e.classList.toggle('on', Math.max(lo, +e.dataset.a) === a && Math.min(hi, +e.dataset.b) === b); });
   /* result */
-  const p = inF.length / f.length * 100, wsum = v.reduce((s, x) => s + x, 0), wz = inF.reduce((s, x) => s + x[0], 0);
-  const good = inF.filter((x) => x[1] === 'ok').length;
-  z.querySelector('.zt-res').innerHTML = `<div class="zr-big"><b>${p.toFixed(0)}%</b><span>of fish between<br><b>${a} and ${b} g</b></span></div><div class="zr-sub"><span>${inF.length} / ${f.length} fish</span><span>good ${inF.length ? (good / inF.length * 100).toFixed(0) : '–'}%</span><span>avg ${inF.length ? (wz / inF.length).toFixed(0) : '–'} g</span><span>${wsum ? (wz / wsum * 100).toFixed(0) : '–'}% wt</span></div><div class="zr-sub"><span>◀ below ${(v.filter((x) => x < a).length / v.length * 100).toFixed(0)}%</span><span>above ${(v.filter((x) => x > b).length / v.length * 100).toFixed(0)}% ▶</span></div>`;
+  const wsum = v.reduce((s2, x) => s2 + x, 0), wz = inF.reduce((s2, x) => s2 + x[0], 0), WT = mode === 'wt';
+  const share = (arr) => (WT ? (wsum ? arr.reduce((s2, x) => s2 + x[0], 0) / wsum * 100 : 0) : arr.length / f.length * 100);
+  const good = inF.filter((x) => x[1] === 'ok'), goodP = inF.length ? (WT ? good.reduce((s2, x) => s2 + x[0], 0) / (wz || 1) * 100 : good.length / inF.length * 100) : null;
+  const unitL = WT ? 'of the weight' : 'of fish';
+  z.querySelector('.zt-res').innerHTML = `<div class="zr-big"><b>${share(inF).toFixed(0)}%</b><span>${unitL} between<br><b>${a} and ${b} g</b></span></div><div class="zr-sub"><span>${inF.length} / ${f.length} fish</span><span>good ${goodP === null ? '–' : goodP.toFixed(0)}%${WT ? ' wt' : ''}</span><span>avg ${inF.length ? (wz / inF.length).toFixed(0) : '–'} g</span><span>${WT ? `${(inF.length / f.length * 100).toFixed(0)}% pcs` : `${wsum ? (wz / wsum * 100).toFixed(0) : '–'}% wt`}</span></div><div class="zr-sub"><span>◀ below ${share(f.filter((x) => x[0] < a)).toFixed(0)}%</span><span>above ${share(f.filter((x) => x[0] > b)).toFixed(0)}% ▶</span></div>`;
+  /* count zone (pcs/kg): fish weight = 1000 / (pcs/kg); fewer pcs/kg = bigger fish */
+  const pr = z.querySelector('.pk-res'); if (pr) {
+    const lotPk = wsum ? f.length / (wsum / 1000) : null;
+    if (ga === null && gb === null) pr.innerHTML = `<span class="small muted">Lot average <b>${lotPk ? lotPk.toFixed(1) : '–'} pcs/kg</b>. Key in min and/or max pcs/kg to see the share within the count.</span>`;
+    else {
+      const big = f.filter((x) => gb !== null && x[0] > gb), small = f.filter((x) => ga !== null && x[0] < ga), inn = f.filter((x) => (gb === null || x[0] <= gb) && (ga === null || x[0] >= ga));
+      const cell = (l, sub, arr, c) => `<div style="flex:1;min-width:0;border-radius:10px;padding:6px 4px;text-align:center;background:${c}14;border:1.5px solid ${c}"><b style="display:block;font-size:20px;color:${c}">${share(arr).toFixed(0)}%</b><small style="display:block;font-size:11px;font-weight:700;color:#0F2A5C">${l}</small><small style="display:block;font-size:10px;color:#6B7A93">${sub}</small></div>`;
+      pr.innerHTML = `<div style="display:flex;gap:6px">${cell('Below min', `< ${fmt(pmin, 1)} pcs/kg · bigger`, big, '#2567CF')}${cell('Within', `${pmin ? fmt(pmin, 1) : '…'}–${pmax ? fmt(pmax, 1) : '…'} pcs/kg`, inn, '#7C3AED')}${cell('Above max', `> ${fmt(pmax, 1)} pcs/kg · smaller`, small, '#F97316')}</div><div class="small muted" style="margin-top:4px">= ${ga !== null ? ga.toFixed(0) : '…'}–${gb !== null ? gb.toFixed(0) : '…'} g per fish · ${WT ? '% of the weight' : '% of the fish'} · lot average ${lotPk ? lotPk.toFixed(1) : '–'} pcs/kg</div>`;
+    }
+  }
 }
-document.addEventListener('input', (e) => { const z = e.target.closest?.('.zt'); if (!z || e.target.type !== 'range') return; if (e.target.classList.contains('zsi')) { const zs = z.querySelector('.zs'); zs.value = ZSTEPS[+e.target.value] || 5; zoneUpdate(z, zs); } else zoneUpdate(z, e.target); });
+document.addEventListener('input', (e) => { const z = e.target.closest?.('.zt'); if (z && e.target.matches('.pkmin, .pkmax')) { pkSet({ min: z.querySelector('.pkmin').value.replace(',', '.') || null, max: z.querySelector('.pkmax').value.replace(',', '.') || null }); document.querySelectorAll('.zt').forEach((o) => { if (o !== z) { o.querySelector('.pkmin').value = z.querySelector('.pkmin').value; o.querySelector('.pkmax').value = z.querySelector('.pkmax').value; } zoneUpdate(o); }); return; } if (!z || e.target.type !== 'range') return; if (e.target.classList.contains('zsi')) { const zs = z.querySelector('.zs'); zs.value = ZSTEPS[+e.target.value] || 5; zoneUpdate(z, zs); } else zoneUpdate(z, e.target); });
 document.addEventListener('click', (e) => { const z = e.target.closest?.('.zt'); if (!z) return; const m = e.target.closest('[data-zm]');
   if (m) { z.dataset.mode = m.dataset.zm; zoneUpdate(z); } });
 document.addEventListener('click', (e) => { const g = e.target.closest?.('.zt-g button'); if (!g) return; const z = g.closest('.zt'); z.querySelector('.za').value = g.dataset.a; z.querySelector('.zb2').value = g.dataset.b; zoneUpdate(z, g); });
