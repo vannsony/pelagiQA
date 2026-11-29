@@ -1,7 +1,7 @@
 /* DENIS QA — core: storage, routing, binding, dialogs, shared widgets */
 'use strict';
 const APP_NAME = 'pelagiQA';
-const APP_VERSION = 'v4.15';
+const APP_VERSION = 'v4.16';
 
 /* ================= utilities ================= */
 /* single-file build: images are embedded in window.ASSETS and swapped in after each render */
@@ -144,6 +144,7 @@ const REF = {
     { k: 'bb', l: 'Broken belly', ic: 'c-bb', qc: 1, thaw: 1 },
     { k: 'lbb', l: 'Light broken belly', ic: 'c-lbb', qc: 1, thaw: 1 },
     { k: 'ld', l: 'Light damage', ic: 'c-ld', qc: 1, thaw: 1 },
+    { k: 'xs', l: 'Small (XS)', ic: 'c-xs', qc: 1, thaw: 1 },
     { k: 'oc', l: 'Oblique cut', ic: 'f-oc', qc: 1, thaw: 1, cut: 1 },
     { k: 'tails', l: 'Tails', ic: 'f-tails', qc: 1, thaw: 1, cut: 1 },
     { k: 't1', l: 'Tail Ø <1cm', ic: 'f-t1', qc: 1, thaw: 1, cut: 1 },
@@ -220,6 +221,15 @@ const CRIT = [
   "border": 15.0
  },
  {
+  "k": "xs",
+  "code": "XS",
+  "l": "Small (XS)",
+  "d": "Fish weight below the weight range indicated for the lot.",
+  "diff": "Only the size is out of range: the fish itself is in good condition (usable).",
+  "rej": 0,
+  "border": null
+ },
+ {
   "k": "mash",
   "code": "M",
   "l": "Mashed",
@@ -266,12 +276,15 @@ const CRIT = [
  }
 ];
 const critOf = (k) => CRIT.find((c) => c.k === k);
+/* colour of a criterion chip: green for good fish, yellow for usable criteria (rejection 0, e.g. XS), then by rejection value */
+const critColor = (k, rej) => (k === 'ok' ? '#12A150' : rej <= 0 ? '#FACC15' : rejColor(rej));
+const critInk = (k, rej) => (k === 'ok' ? '#fff' : rej <= 0 ? '#422006' : rejInk(rej));
 /* memory of previous inputs for open text fields, proposed as buttons (not for lot numbers, comments, passwords…) */
 const Hist = {
   NO: /^(lotNumber|lot|webhook|pw2?|username|email|phone|first|last|firstName|lastName|q|search)$|comment|conditions|desc|approval/i,
   ALIASN: { n: 'otherSpecies' },
   /* number fields that are recurrent: proposed as buttons too (with built-in values where useful) */
-  NUM: /^(lotId\.quantity\.perUnit|lotId\.quantity\.units|temp|nw|fw|ntw|roomT|fishT)$/,
+  NUM: /^(lotId\.quantity\.perUnit|roomT|fishT)$/, /* units, temperatures and weights of an inspection are one-time inputs: no buttons */
   BASE: { 'lotId.quantity.perUnit': ['10', '12', '12.5', '15', '20'] },
   data: null,
   ALIAS: { 'lotId.producer': 'producer', 'inspections.nw': 'nw', 'inspections.fw': 'fw', 'inspections.ntw': 'ntw', 'inspections.temp': 'temp' },
@@ -436,6 +449,8 @@ document.addEventListener('click', (ev) => {
   if (!el) { if (!ev.target.closest('.menu-pop')) closePop(); return; }
   if (el.closest('fieldset[disabled]') && !el.dataset.ro) return;
   const act = el.dataset.act;
+  /* the modal panel itself (noop) must not swallow clicks: labels inside it open the camera / gallery */
+  if (act === 'noop' || (act === 'bgclose' && ev.target !== el)) return;
   const inModal = el.closest('#modal-root');
   const h = (inModal && Modal.actions?.[act]) || App.view?.actions?.[act] || EditActions[act] || GlobalActions[act];
   if (h) { ev.preventDefault(); h(el, ev); }

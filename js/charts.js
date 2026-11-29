@@ -152,7 +152,8 @@ const fdurD = (h) => (h === null || h === undefined ? '–' : h >= 24 ? `${Math.
 /* ---------- size distribution + zone tool ----------
    stacked histogram of the target fish (good fish green at the bottom, defects stacked above), bin step 1–50 g,
    axis from the lightest to the heaviest fish; two cursors select a zone → share of fish inside it */
-const CAT_COL = { ok: '#12A150', hd: '#2a78d6', bb: '#eb6834', lbb: '#f2a541', soft: '#8e3fb0', ox: '#b58900', ld: '#d03b3b', mash: '#6d4c41', brk: '#00897b', fb: '#5c6bc0', oc: '#9e9e9e', gc: '#9e9e9e', fwg: '#9e9e9e', tails: '#9e9e9e', t1: '#9e9e9e' };
+const ZSTEPS = [1, 5, 10, 25, 50, 100];
+const CAT_COL = { ok: '#12A150', xs: '#EAB308', hd: '#2a78d6', bb: '#eb6834', lbb: '#f2a541', soft: '#8e3fb0', ox: '#b58900', ld: '#d03b3b', mash: '#6d4c41', brk: '#00897b', fb: '#5c6bc0', oc: '#9e9e9e', gc: '#9e9e9e', fwg: '#9e9e9e', tails: '#9e9e9e', t1: '#9e9e9e' };
 Charts.zoneMem = {};
 Charts.zone = function (fish, o = {}) {
   const f = (fish || []).map((x) => (Array.isArray(x) ? [num(x[0]), x[1] || 'ok'] : [num(x), 'ok'])).filter((x) => x[0] !== null);
@@ -163,21 +164,25 @@ Charts.zone = function (fish, o = {}) {
   const v = f.map((x) => x[0]), med = median(v), mn = Math.min(...v), mx = Math.max(...v);
   const grades = (o.grades || []).filter((g) => g.b >= mn && g.a <= mx);
   const g0 = grades.find((g) => med >= g.a && med <= g.b);
-  const cfg = { a: keep.a ?? o.a ?? g0?.a ?? null, b: keep.b ?? o.b ?? g0?.b ?? null, step: keep.step ?? o.step ?? 5 };
-  return `<div class="zt" data-key="${esc(o.key || '')}" data-f="${esc(JSON.stringify(f))}" data-cats="${esc(JSON.stringify(cats.map((k) => [k, lab[k]])))}" data-a="${cfg.a ?? ''}" data-b="${cfg.b ?? ''}">
+  const cfg = { a: keep.a ?? o.a ?? g0?.a ?? null, b: keep.b ?? o.b ?? g0?.b ?? null, step: keep.step ?? o.step ?? 5, mode: keep.mode ?? o.mode ?? 'pc' };
+  if (!ZSTEPS.includes(cfg.step)) cfg.step = ZSTEPS.reduce((b, s2) => (Math.abs(s2 - cfg.step) < Math.abs(b - cfg.step) ? s2 : b), 5);
+  return `<div class="zt" data-key="${esc(o.key || '')}" data-f="${esc(JSON.stringify(f))}" data-cats="${esc(JSON.stringify(cats.map((k) => [k, lab[k]])))}" data-a="${cfg.a ?? ''}" data-b="${cfg.b ?? ''}" data-mode="${cfg.mode}">
     <div class="zt-res"></div>
     <div class="zt-plot"><span class="zt-ymax"></span><svg viewBox="0 0 300 120" preserveAspectRatio="none" aria-label="Size distribution"></svg>
       <div class="zt-rng"><input type="range" class="za" step="1" aria-label="Lower limit (g)"><input type="range" class="zb2" step="1" aria-label="Upper limit (g)"></div></div>
     <div class="zt-ax"></div>
     <div class="zt-leg"></div>
-    <label class="zt-step"><span>Step</span><input type="range" class="zs" min="1" max="50" step="1" value="${cfg.step}"><b></b></label>
+    <div class="zt-ctl" style="display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-top:6px">
+      <div class="seg zt-mode" role="group" aria-label="Bars in" style="display:flex;border:1.5px solid #2567CF;border-radius:9px;overflow:hidden">${[['pc', 'Pcs'], ['wt', 'Weight %']].map(([k, l]) => `<button type="button" data-zm="${k}" style="border:0;padding:6px 10px;font:inherit;font-size:12px;font-weight:700;cursor:pointer">${l}</button>`).join('')}</div>
+      <div class="zt-steps" style="display:flex;gap:4px;align-items:center"><span class="small muted">Step</span>${ZSTEPS.map((n) => `<button type="button" data-zst="${n}" style="min-width:34px;border:1.5px solid #c9d6ee;border-radius:8px;padding:5px 6px;font:inherit;font-size:12px;font-weight:700;cursor:pointer">${n}</button>`).join('')}<span class="small muted">g</span></div>
+      <input type="hidden" class="zs" value="${cfg.step}"></div>
     ${grades.length ? `<div class="zt-g">${grades.map((g) => `<button type="button" data-a="${g.a}" data-b="${g.b}">${esc(g.l)}<small>${g.a}–${g.b} g</small></button>`).join('')}<button type="button" data-all="1">All</button></div>` : ''}
   </div>`;
 };
 function zoneUpdate(z, src) {
   const f = JSON.parse(z.dataset.f), cats = JSON.parse(z.dataset.cats);
   const v = f.map((x) => x[0]), mn = Math.min(...v), mx = Math.max(...v);
-  const zs = z.querySelector('.zs'), step = Math.max(1, Math.min(50, +zs.value || 5));
+  const zs = z.querySelector('.zs'), step = Math.max(1, Math.min(100, +zs.value || 5)), mode = z.dataset.mode === 'wt' ? 'wt' : 'pc';
   const lo = Math.floor(mn / step) * step; let hi = Math.ceil(mx / step) * step; if (hi <= lo) hi = lo + step;
   const ia = z.querySelector('.za'), ib = z.querySelector('.zb2');
   if (!z._init || src === zs) {
@@ -186,28 +191,30 @@ function zoneUpdate(z, src) {
     ia.value = Math.max(lo, Math.min(hi, pa)); ib.value = Math.max(lo, Math.min(hi, pb)); z._init = 1;
   }
   const a = Math.min(+ia.value, +ib.value), b = Math.max(+ia.value, +ib.value);
-  if (z.dataset.key) Charts.zoneMem[z.dataset.key] = { a, b, step };
+  if (z.dataset.key) Charts.zoneMem[z.dataset.key] = { a, b, step, mode };
   /* stacked bars */
   const nb = Math.round((hi - lo) / step), bins = Array.from({ length: nb }, () => ({}));
-  f.forEach(([w, c]) => { const i = Math.min(nb - 1, Math.max(0, Math.floor((w - lo) / step))); bins[i][c] = (bins[i][c] || 0) + 1; });
+  f.forEach(([w, c]) => { const i = Math.min(nb - 1, Math.max(0, Math.floor((w - lo) / step))); bins[i][c] = (bins[i][c] || 0) + (mode === 'wt' ? w : 1); });
+  const wAll = f.reduce((s2, x) => s2 + x[0], 0), unit = (n) => (mode === 'wt' ? `${(n / wAll * 100).toFixed(1)}% wt` : `${n} fish`);
   const tot = bins.map((bn) => Object.values(bn).reduce((s, n) => s + n, 0)), top = Math.max(1, ...tot);
   const W = 300, H = 120, bw = W / nb, gap = nb > 60 ? 0 : nb > 30 ? 0.5 : 1.5, xs = (x) => (x - lo) / (hi - lo) * W;
   let svg = `<rect class="zz" x="${xs(a)}" y="0" width="${Math.max(0, xs(b) - xs(a))}" height="${H}"/><line x1="0" x2="${W}" y1="${H / 2}" y2="${H / 2}" class="zgrid"/>`;
   bins.forEach((bn, i) => {
     const x0 = lo + i * step, x1 = x0 + step, inZ = x1 > a && x0 < b; let y = H;
-    cats.forEach(([k, l]) => { const n = bn[k]; if (!n) return; const h = n / top * (H - 4); y -= h; svg += `<rect x="${i * bw + gap / 2}" y="${y}" width="${Math.max(0.4, bw - gap)}" height="${h}" fill="${CAT_COL[k] || '#999'}" opacity="${inZ ? 1 : 0.25}"><title>${x0}–${x1} g · ${l}: ${n}</title></rect>`; });
+    cats.forEach(([k, l]) => { const n = bn[k]; if (!n) return; const h = n / top * (H - 4); y -= h; svg += `<rect x="${i * bw + gap / 2}" y="${y}" width="${Math.max(0.4, bw - gap)}" height="${h}" fill="${CAT_COL[k] || '#999'}" opacity="${inZ ? 1 : 0.25}"><title>${x0}–${x1} g · ${l}: ${unit(n)}</title></rect>`; });
   });
   z.querySelector('svg').innerHTML = svg + `<line x1="0" x2="${W}" y1="${H - 0.5}" y2="${H - 0.5}" class="vz-base"/>`;
-  z.querySelector('.zt-ymax').textContent = `${top} fish`;
+  z.querySelector('.zt-ymax').textContent = unit(top);
   /* x ticks every "nice" multiple of the step */
   const raw = (hi - lo) / 4, mag = 10 ** Math.floor(Math.log10(raw)), nice = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((m) => m >= raw) || raw;
   const ts = Math.max(step, Math.round(nice / step) * step), ticks = [];
   for (let t = Math.ceil(lo / ts) * ts; t <= hi; t += ts) ticks.push(t);
   z.querySelector('.zt-ax').innerHTML = ticks.map((t) => `<span style="left:${(t - lo) / (hi - lo) * 100}%">${t}</span>`).join('') + '<em>g</em>';
-  zs.nextElementSibling.textContent = `${step} g`;
+  z.querySelectorAll('[data-zst]').forEach((e) => { const on = +e.dataset.zst === step; e.style.background = on ? '#2567CF' : '#fff'; e.style.color = on ? '#fff' : '#0F2A5C'; e.style.borderColor = on ? '#2567CF' : '#c9d6ee'; });
+  z.querySelectorAll('[data-zm]').forEach((e) => { const on = e.dataset.zm === mode; e.style.background = on ? '#2567CF' : '#fff'; e.style.color = on ? '#fff' : '#2567CF'; });
   /* legend with counts in the zone */
   const inF = f.filter(([w]) => w >= a && w <= b);
-  z.querySelector('.zt-leg').innerHTML = cats.map(([k, l]) => `<span><i style="background:${CAT_COL[k] || '#999'}"></i>${esc(l)} <b>${inF.filter((x) => x[1] === k).length}</b></span>`).join('');
+  z.querySelector('.zt-leg').innerHTML = cats.map(([k, l]) => `<span><i style="background:${CAT_COL[k] || '#999'}"></i>${esc(l)} <b>${mode === 'wt' ? (inF.filter((x) => x[1] === k).reduce((s2, x) => s2 + x[0], 0) / wAll * 100).toFixed(1) + '%' : inF.filter((x) => x[1] === k).length}</b></span>`).join('');
   z.querySelectorAll('.zt-g button').forEach((e) => { if (e.dataset.all) { e.dataset.a = lo; e.dataset.b = hi; } e.classList.toggle('on', Math.max(lo, +e.dataset.a) === a && Math.min(hi, +e.dataset.b) === b); });
   /* result */
   const p = inF.length / f.length * 100, wsum = v.reduce((s, x) => s + x, 0), wz = inF.reduce((s, x) => s + x[0], 0);
@@ -215,5 +222,26 @@ function zoneUpdate(z, src) {
   z.querySelector('.zt-res').innerHTML = `<div class="zr-big"><b>${p.toFixed(0)}%</b><span>of fish between<br><b>${a} and ${b} g</b></span></div><div class="zr-sub"><span>${inF.length} / ${f.length} fish</span><span>good ${inF.length ? (good / inF.length * 100).toFixed(0) : '–'}%</span><span>avg ${inF.length ? (wz / inF.length).toFixed(0) : '–'} g</span><span>${wsum ? (wz / wsum * 100).toFixed(0) : '–'}% wt</span></div><div class="zr-sub"><span>◀ below ${(v.filter((x) => x < a).length / v.length * 100).toFixed(0)}%</span><span>above ${(v.filter((x) => x > b).length / v.length * 100).toFixed(0)}% ▶</span></div>`;
 }
 document.addEventListener('input', (e) => { const z = e.target.closest?.('.zt'); if (z && e.target.type === 'range') zoneUpdate(z, e.target); });
+document.addEventListener('click', (e) => { const z = e.target.closest?.('.zt'); if (!z) return; const st = e.target.closest('[data-zst]'), m = e.target.closest('[data-zm]');
+  if (st) { const zs = z.querySelector('.zs'); zs.value = st.dataset.zst; zoneUpdate(z, zs); } else if (m) { z.dataset.mode = m.dataset.zm; zoneUpdate(z); } });
 document.addEventListener('click', (e) => { const g = e.target.closest?.('.zt-g button'); if (!g) return; const z = g.closest('.zt'); z.querySelector('.za').value = g.dataset.a; z.querySelector('.zb2').value = g.dataset.b; zoneUpdate(z, g); });
 const zoneInitAll = (root = document) => root.querySelectorAll('.zt').forEach((z) => zoneUpdate(z));
+/* ---------- radar of the visual assessment scores (1–5) ---------- */
+Charts.radar = function (items, o = {}) {
+  const it = items.filter((x) => x.v); if (it.length < 3) return '';
+  const max = o.max || 5, W = 300, H = 230, cx = 150, cy = 118, R = 82, n = it.length;
+  const pt = (i, r) => { const a = -Math.PI / 2 + i * 2 * Math.PI / n; return [cx + Math.cos(a) * r, cy + Math.sin(a) * r]; };
+  const ring = (lv) => it.map((_, i) => pt(i, R * lv / max).map((v) => v.toFixed(1)).join(',')).join(' ');
+  const GR = { 1: '#E11D48', 2: '#F97316', 3: '#EAB308', 4: '#84CC16', 5: '#16A34A' };
+  let svg = '';
+  for (let lv = 1; lv <= max; lv++) svg += `<polygon points="${ring(lv)}" fill="${lv === max ? '#F4F7FC' : 'none'}" stroke="#D5DEEC" stroke-width="1"/>`;
+  it.forEach((_, i) => { const [x, y] = pt(i, R); svg += `<line x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="#D5DEEC"/>`; });
+  for (let lv = 1; lv <= max; lv++) svg += `<text x="${cx + 3}" y="${(cy - R * lv / max + 3).toFixed(1)}" font-size="8" fill="#94A3B8">${lv}</text>`;
+  svg += `<polygon points="${it.map((x, i) => pt(i, R * x.v / max).map((v) => v.toFixed(1)).join(',')).join(' ')}" fill="rgba(37,103,207,.22)" stroke="#2567CF" stroke-width="2.2" stroke-linejoin="round"/>`;
+  it.forEach((x, i) => {
+    const [px, py] = pt(i, R * x.v / max), [lx, ly] = pt(i, R + 16), anc = Math.abs(lx - cx) < 8 ? 'middle' : lx > cx ? 'start' : 'end';
+    svg += `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="5" fill="${GR[x.v] || '#2567CF'}" stroke="#fff" stroke-width="1.5"><title>${esc(x.l)}: ${x.v}/5</title></circle>`;
+    svg += `<text x="${lx.toFixed(1)}" y="${(ly + 3).toFixed(1)}" font-size="10.5" font-weight="700" fill="#0F2A5C" text-anchor="${anc}">${esc(x.l)} <tspan fill="${GR[x.v] || '#2567CF'}">${x.v}</tspan></text>`;
+  });
+  return `<svg class="radar" viewBox="-46 0 ${W + 92} ${H}" style="width:100%;max-width:460px;display:block;margin:0 auto" role="img" aria-label="Visual assessment radar">${svg}</svg>`;
+};

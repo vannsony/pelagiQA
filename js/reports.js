@@ -133,6 +133,40 @@ App.route(/^qc-summary$/, async () => {
   };
 });
 
+/* ---------- every picture of a lot, with a caption ---------- */
+function lotPhotos(lot) {
+  const out = [], seen = new Set();
+  const insN = (p) => { const m = /^inspections\.(\d+)/.exec(p); return m ? `Inspection #${+m[1] + 1}` : ''; };
+  const cap = (p, parent, root) => {
+    if (/^inspections\.\d+\.blockPhoto$/.test(p)) return `${insN(p)} · inspected block (good / discrepancies)`;
+    if (/^inspections\.\d+\.photos\.\d+\.img$/.test(p)) return `${insN(p)} · picture ${+p.split('.')[3] + 1}${parent?.comment ? ' — ' + parent.comment : ''}`;
+    if (/^inspections\.\d+\.fish\.\d+/.test(p)) return `${insN(p)} · foreign matter${parent?.type ? ' — ' + parent.type : ''}`;
+    if (p === 'assessment.fatPhoto') return `Fat content${num(lot.assessment?.fatPct) !== null ? ' — ' + fmt(num(lot.assessment.fatPct), 1) + '%' : ''}`;
+    if (/^assessment\.histamine/.test(p)) return 'Histamine analysis';
+    if (/^comments\.\d+/.test(p)) return `Comment — ${parent?.user || ''}${parent?.text ? ': ' + parent.text.slice(0, 60) : ''}`;
+    if (/^lotId\.unloading/.test(p)) return 'Fish temperature at unloading';
+    if (/^parasite/.test(p)) return 'Parasites';
+    if (/^allocation/.test(p)) return 'Lot status';
+    return p.split('.').filter((x) => !/^\d+$/.test(x)).join(' · ');
+  };
+  const walk = (o, p, parent) => {
+    if (typeof o === 'string') { if (o.startsWith('data:image') && !seen.has(o) && !/signature/.test(p)) { seen.add(o); out.push({ src: o, cap: cap(p, parent), path: p }); } return; }
+    if (!o || typeof o !== 'object') return;
+    for (const [k, v] of Object.entries(o)) walk(v, p ? `${p}.${k}` : k, o);
+  };
+  walk(lot, '', null);
+  const rank = (x) => (/blockPhoto$/.test(x.path) ? 0 : /^inspections/.test(x.path) ? 1 : x.path === 'assessment.fatPhoto' ? 2 : 3);
+  return out.sort((a, b) => rank(a) - rank(b));
+}
+/* quality performance: good + usable discrepancies (share × (1 − rejection)) + unusable (share × rejection) */
+function qualityPerf(D) {
+  if (!D) return null;
+  const good = D.rows.find((r) => r.k === 'ok')?.cons || 0, dis = D.rows.filter((r) => r.k !== 'ok' && r.cons > 0);
+  const unus = sum(dis.map((r) => r.cons * r.rej / 100)), usD = sum(dis.map((r) => r.cons * (1 - r.rej / 100)));
+  const tot = good + usD + unus || 1;
+  return { good: good / tot * 100, usD: usD / tot * 100, unus: unus / tot * 100, dis: dis.sort((a, z) => z.cons - a.cons), basis: D.nPC === 0 ? '% weight' : D.nWW === 0 ? '% pieces' : '% weight + pieces' };
+}
+
 /* ---------- visual lot report ---------- */
 App.route(/^lotreport-(\w+)$/, async (id) => {
   const lot = await DB.get('lots', id); if (!lot) { App.go('qc-summary'); return; }
@@ -155,28 +189,19 @@ App.route(/^lotreport-(\w+)$/, async (id) => {
   const b = bellyStats(lot);
   /* defects consolidated (w/w reference, pc/pc added): bullet bars against the border value, sorted by impact */
   const D = lotDefects(lot), LC = lotCalc(lot);
-  const LV = { over: ['Over border', '#E11D48'], close: ['Close to border', '#F59E0B'], ok: ['Under border', '#16A34A'], high: ['High impact', '#E11D48'], medium: ['Medium impact', '#F59E0B'], low: ['Low impact', '#94A3B8'] };
-  const defRows = D ? D.rows.filter((r) => r.k !== 'ok' && r.cons > 0).sort((a, z) => (z.level === 'over') - (a.level === 'over') || z.impact - a.impact) : [];
-  const good = D?.rows.find((r) => r.k === 'ok');
-  const sevCol = (rej) => (rej >= 60 ? '#E11D48' : rej >= 15 ? '#F97316' : '#EAB308');
-  const comp = D ? `<div class="compbar">${good ? `<i style="flex:${good.cons};background:#16A34A" title="Good ${fmt(good.cons, 1)}%">${good.cons >= 12 ? `Good ${fmt(good.cons, 1)}%` : ''}</i>` : ''}${defRows.map((r) => `<i style="flex:${r.cons};background:${sevCol(r.rej)}" title="${r.code} ${fmt(r.cons, 1)}%">${r.cons >= 6 ? r.code : ''}</i>`).join('')}</div>
-    <div class="complab"><span><i style="background:#16A34A"></i>Good</span><span><i style="background:#EAB308"></i>rejection &lt;15%</span><span><i style="background:#F97316"></i>15–60%</span><span><i style="background:#E11D48"></i>≥60%</span></div>` : '';
-  const bullet = (r) => {
-    const max = Math.max(r.border ? r.border * 1.6 : 0, r.cons * 1.25, 2), w = Math.min(100, r.cons / max * 100), bx = r.border ? r.border / max * 100 : null, [lab, col] = LV[r.level];
-    return `<div class="drow lv-${r.level}" title="${lab}"><span class="ccode" style="background:${rejColor(r.rej)};color:${rejInk(r.rej)}">${r.code}</span>
-      <div class="dname"><b>${esc(r.l)}</b><small>${r.ww !== null ? `w/w ${fmt(r.ww, 1)}` : ''}${r.ww !== null && r.pc !== null ? ' · ' : ''}${r.pc !== null ? `pc ${fmt(r.pc, 1)}` : ''} · −${fmt(r.impact, 2)} pt</small></div>
-      <div class="dtrack"><i class="dfill" style="width:${w}%;background:${col}"></i>${bx !== null ? `<i class="dborder" style="left:${bx}%"><em>${fmt(r.border, 0)}</em></i>` : ''}</div>
-      <span class="dval" style="color:${r.level === 'over' ? '#BE123C' : r.level === 'close' ? '#B45309' : 'inherit'}">${fmt(r.cons, 1)}<small>%</small></span></div>`;
-  };
-  /* unusable-fish Pareto: points of usable lost per criterion (share × rejection value), largest first, with cumulative %; border status flagged */
-  const par = defRows.filter((r) => r.impact > 0).sort((a, z) => z.impact - a.impact), totU = sum(par.map((r) => r.impact)), maxU = par.length ? par[0].impact : 1;
+  const Q = qualityPerf(D);
+  const qbar = Q ? `<div class="qperf" style="display:flex;height:30px;border-radius:9px;overflow:hidden;background:#eef2f8;font-size:12px;font-weight:800;color:#fff">${[[Q.good, '#16A34A', 'Good'], [Q.usD, '#F97316', 'Usable disc.'], [Q.unus, '#E11D48', 'Unusable']].filter(([v]) => v > 0).map(([v, c, l]) => `<i title="${l} ${fmt(v, 1)}%" style="flex:${v};background:${c};display:flex;align-items:center;justify-content:center;font-style:normal;white-space:nowrap;overflow:hidden">${v >= 9 ? fmt(v, 1) + '%' : ''}</i>`).join('')}</div>
+    <div class="complab" style="display:flex;flex-wrap:wrap;gap:4px 14px;margin:6px 0 10px;font-size:12px">${[[Q.good, '#16A34A', 'Good'], [Q.usD, '#F97316', 'Usable discrepancies'], [Q.unus, '#E11D48', 'Unusable discrepancies']].map(([v, c, l]) => `<span style="display:flex;align-items:center;gap:5px"><i style="width:11px;height:11px;border-radius:3px;background:${c};display:inline-block"></i>${l} <b>${fmt(v, 1)}%</b></span>`).join('')}</div>` : '';
+  /* Pareto of the discrepancies by share of the total (weight, else pieces); red frame = above the border value */
+  const totD = Q ? sum(Q.dis.map((r) => r.cons)) : 0, maxD = Q?.dis.length ? Q.dis[0].cons : 1;
   let cum = 0;
-  const parRows = par.map((r) => { cum += r.impact; const [lab, col] = LV[r.level]; return `<div class="prow" title="${esc(r.l)} · ${lab}"><span class="ccode" style="background:${rejColor(r.rej)};color:${rejInk(r.rej)}">${r.code}</span>
-      <div class="pbar"><i style="width:${r.impact / maxU * 100}%;background:${col}"></i><span>${fmt(r.cons, 1)}%${r.border !== null ? ` <em class="${r.level}">/ ${fmt(r.border, 0)}%${r.level === 'over' ? ' ▲' : r.level === 'close' ? ' ◆' : ''}</em>` : ''}</span></div>
-      <b>−${fmt(r.impact, 2)}</b><small>${fmt(cum / totU * 100, 0)}%</small></div>`; }).join('');
-  const defects = D ? `${comp}<div class="dlegend">${['over', 'close', 'ok', 'high', 'medium', 'low'].filter((k) => par.some((r) => r.level === k)).map((k) => `<span><i style="background:${LV[k][1]}"></i>${LV[k][0]}</span>`).join('')}</div>
-    ${par.length ? `<div class="pareto"><div class="phead"><span></span><span>share / border</span><span>usable pt</span><span>cum.</span></div>${parRows}<div class="ptot"><span>Unusable</span><b>−${fmt(totU, 2)} pt</b><span>usable ${pct(100 - totU, 1)}</span></div></div>` : `<p class="kvline">${ragBadge('g')} No defect recorded</p>`}
-    <p class="small muted dnote">Consolidated over ${D.n} inspection(s): ${D.nWW} in weight (w/w, reference), ${D.nPC} in pieces (pc/pc), weighted by ${D.basis}. Bars = points of usable fish lost (share × rejection value); ▲ over border, ◆ close to border.</p>` : '';
+  const parRows = Q ? Q.dis.map((r) => { cum += r.cons; const over = r.level === 'over'; return `<div class="prow2" title="${esc(r.l)}${over ? ' — above border value' : ''}" style="display:grid;grid-template-columns:40px 1fr 54px 40px;gap:8px;align-items:center;padding:5px 6px;border-radius:9px;${over ? 'outline:2.5px solid #E11D48;background:#FFF1F2;' : ''}margin-bottom:3px">
+      <span class="ccode" style="background:${critColor(r.k, r.rej)};color:${critInk(r.k, r.rej)}">${r.code}</span>
+      <div style="min-width:0"><div style="font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(r.l)}${over ? ' <b style="color:#E11D48">▲</b>' : ''}</div><div style="height:9px;background:#eef2f8;border-radius:5px;overflow:hidden"><i style="display:block;height:100%;width:${r.cons / maxD * 100}%;background:${critColor(r.k, r.rej)}"></i></div></div>
+      <b style="text-align:right;font-variant-numeric:tabular-nums;${over ? 'color:#BE123C' : ''}">${fmt(r.cons, 1)}%</b><small style="text-align:right;color:#64748B">${fmt(cum / totD * 100, 0)}%</small></div>`; }).join('') : '';
+  const defects = D ? `${qbar}
+    ${parRows ? `<h4 class="vh" style="margin:6px 0 4px">Pareto of discrepancies <small>${Q.basis} · cumulative</small></h4><div class="pareto2">${parRows}</div>` : `<p class="kvline">${ragBadge('g')} No discrepancy recorded</p>`}
+    <p class="small muted dnote">Consolidated over ${D.n} inspection(s): ${D.nWW} in weight, ${D.nPC} in pieces. Usable discrepancies = share × (1 − rejection value); unusable = share × rejection value. Red frame = above the border value.</p>` : '';
   /* one size distribution with every fish weighed in every inspection */
   const allFish = (lot.inspections || []).flatMap((i) => i.fish.filter((f) => f.s === 0 && num(f.w) !== null).map((f) => [num(f.w), f.c || 'ok']));
   const grades = Object.entries(SP.sizes[fishSpecName(lot, lotSpecies(lot, 0))] || {}).map(([l, g2]) => ({ l, a: g2.wmin, b: g2.wmax })).filter((g2) => g2.a != null && g2.b != null);
@@ -184,27 +209,26 @@ App.route(/^lotreport-(\w+)$/, async (id) => {
   const dist = allFish.length ? `${Charts.zone(allFish, { grades, key: `${lot.id}:all` })}<div class="kvline small">${ds.n} fish weighed · avg <b>${fmt(ds.avg, 0)} g</b> · median ${fmt(ds.median, 0)} g · ${fmt(ds.min, 0)}–${fmt(ds.max, 0)} g · CV ${pct(ds.stdPct, 0)}</div>` : '';
   /* one line per inspection */
   const insRows = (lot.inspections || []).filter((i) => i.fish.length).map((i, n) => { const c = inspCalc(lot, i), x = inspStats(lot, i), v = (l, val, d) => `<span><b>${val}</b>${l}${d ? '<em>def.</em>' : ''}</span>`; return `<div class="irow2"><div class="ir-h"><b>#${n + 1} ${i.type === 'defrost' ? 'Defrost' : 'Fresh'}</b><span class="mtag">${c.method === 'ww' ? 'w/w' : 'pc/pc'}</span><small>${fdate(i.start)} · ${x.all} fish</small></div><div class="ir-v">${v('usable', pct(c.usable, 1))}${v('drip', pct(c.dl, 1), c.dlSrc === 'default')}${v('extra', `${c.extra >= 0 ? '+' : ''}${fmt(c.extra, 1)}%`, c.extraSrc === 'default')}${v('recovery', pct(c.recovery, 1))}</div></div>`; }).join('');
-  const photos = (lot.inspections || []).flatMap((i) => [i.blockPhoto, ...(i.photos || []).map((p) => p?.img)]).filter(Boolean);
+  const photos = lotPhotos(lot);
+  const fig = (p, cls) => `<figure style="margin:0"><img class="${cls}" src="${p.src}" alt="${esc(p.cap)}"><figcaption class="small muted" style="margin:3px 2px 6px">${esc(p.cap)}</figcaption></figure>`;
+  const undecided = (lot.status || 'in_progress') === 'in_progress' && App.can('lotStatus', true);
+  const dbtn = (s2, l, bg, fg) => `<button type="button" data-act="decide" data-s="${s2}" style="height:48px;border:0;border-radius:10px;font:inherit;font-weight:800;font-size:14px;color:${fg};background:${bg};cursor:pointer">${l}</button>`;
+  const decideBox = undecided ? `<div class="no-print" style="background:#0F2A5C;color:#fff;border-radius:14px;padding:10px;margin:10px 0"><div style="font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;opacity:.8;margin:0 0 6px 4px">Lot decision <span style="text-transform:none;font-weight:500">— then sign on the status page</span></div><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px">${dbtn('accepted', 'Accepted', '#16A34A', '#fff')}${dbtn('conditional', 'Cond. accepted', '#F59E0B', '#422006')}${dbtn('rejected', 'Rejected', '#E11D48', '#fff')}</div></div>` : '';
   const html = `<div class="report vreport r3 r4">
     <div class="rhead">${brandMark()}<div><h2>Lot report</h2><div class="small right">${fdt(new Date().toISOString())} · ${esc(fullName(App.user))}</div></div></div>
     ${banner}
+    ${decideBox}
     ${keyT}
-    ${D ? rs('Defects', defects, LC ? `usable ${pct(LC.usable, 1)} · recovery ${pct(LC.recovery, 1)}` : '') : ''}
+    ${D ? rs('Quality performance', defects, LC ? `usable ${pct(LC.usable, 1)} · recovery ${pct(LC.recovery, 1)}` : '') : ''}
     ${insRows ? rs('Inspections', `<div class="ilist">${insRows}</div>`) : ''}
     ${dist ? rs(`Size distribution · ${spName(lot, 0)}`, dist, 'all inspections') : ''}
-    ${hasA || feed ? rs('Raw material assessment', scores + feed, g('score').v !== null ? `visual ${fmt(g('score').v, 1)} /5` : '') : ''}
+    ${hasA || feed ? rs('Visual assessment', (Charts.radar(SCORE_ITEMS.map(([k, l]) => ({ l, v: A.scores?.[k] }))) || scores) + (num(A.fatPct) !== null ? `<div class="kvline small" style="text-align:center">Fat content <b>${fmt(num(A.fatPct), 1)}%</b></div>` : '') + feed, g('score').v !== null ? `visual ${fmt(g('score').v, 1)} /5` : '') : ''}
     ${b.n ? rs('Belly resistance (BR)', `${brBar(lot.belly.values)}<div class="bline"><span><b>${fmt(b.avg, 1)}</b>avg</span><span><b>${fmt(b.median, 1)}</b>median</span><span><b>${fmt(b.std, 2)}</b>std</span><span><b>${fmt(b.min, 0)}–${fmt(b.max, 0)}</b>range</span><span><b>${b.n}</b>fish</span></div>${bellyHist(lot.belly.values)}`, 'scale 0–15') : ''}
-    ${photos.length ? rs('Photos', `<img class="mainph" src="${photos[0]}" alt="Inspected block">${photos.length > 1 ? `<div class="phgrid">${photos.slice(1).map((src) => `<img src="${src}" alt="">`).join('')}</div>` : ''}`) : ''}
+    ${photos.length ? rs('Photos', `${fig(photos[0], 'mainph')}${photos.length > 1 ? `<div class="phgrid">${photos.slice(1).map((p) => fig(p, '')).join('')}</div>` : ''}`, `${photos.length}`) : ''}
     ${(lot.comments || []).length ? rs('Comments', lot.comments.map((c) => `<p class="small"><b>${esc(c.user)}</b> · ${fdt(c.ts)}<br>${esc(c.text)}</p>`).join('')) : ''}
-    ${lot.signature?.img ? `<div class="rsig"><img src="${lot.signature.img}" alt="Signature"><div><b>${esc(lot.signature.name)}</b><span>QC inspector · signed ${fdt(lot.signature.at)}</span></div></div>` : `<div class="rsig none">Not signed yet — sign on the lot status page.</div>`}</div>`;
-  const undecided = (lot.status || 'in_progress') === 'in_progress' && App.can('lotStatus', true);
-  return { render: () => `<div class="screen" style="max-width:900px">${topbar('Lot report', { left: 'back', backTo: App.prev && !/^lotreport/.test(App.prev) ? App.prev : `lot-${id}-lotid`, right: `<button class="iconbtn" data-act="pr" aria-label="Print">${I.report}</button>` })}${html}<div class="pad no-print row" style="gap:8px"><button class="btn light sp" data-act="exh">Export HTML</button><button class="btn sp" data-act="pdf">PDF (A4)</button></div><div style="height:20px"></div>${undecided ? '<div style="height:110px"></div>' : ''}</div>`, after: () => { if (!undecided) return; document.getElementById('floatbar')?.remove(); const fb = document.createElement('div'); fb.id = 'floatbar';
-    fb.setAttribute('style', 'position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom));width:min(560px,calc(100% - 20px));z-index:900;background:#0F2A5C;color:#fff;border-radius:16px;padding:10px;box-shadow:0 8px 24px rgba(15,42,92,.35);font-family:inherit');
-    const b = (s2, l, bg, fg) => `<button type="button" data-s="${s2}" style="height:48px;border:0;border-radius:10px;font:inherit;font-weight:800;font-size:14px;color:${fg};background:${bg};cursor:pointer">${l}</button>`;
-    fb.innerHTML = `<div style="font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;opacity:.8;margin:0 0 6px 4px">Lot decision</div><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px">${b('accepted', 'Accepted', '#16A34A', '#fff')}${b('conditional', 'Cond. accepted', '#F59E0B', '#422006')}${b('rejected', 'Rejected', '#E11D48', '#fff')}</div>`;
-    fb.addEventListener('click', (e) => { const bt = e.target.closest('button[data-s]'); if (bt) App.view.actions.decide(bt); });
-    document.body.appendChild(fb); },
-    actions: { decide: async (el) => { const st2 = el.dataset.s; lot.allocation = lot.allocation || {}; lot.allocation.status = st2; lot.status = st2; await DB.put('lots', lot); App.go(`lot-${lot.id}-status`); setTimeout(() => { if (App.view?.rec?.id === lot.id) onLotDecided(App.view.rec); }, 500); }, pr: printPage, pdf: () => lotPdfOut(lot), exh: () => exportHtml(`Lot report ${lot.lotNumber || ''}`.trim()) } };
+    ${sigValid(lot) ? `<div class="rsig"><img src="${lot.signature.img}" alt="Signature"><div><b>${esc(lot.signature.name)}</b><span>QC inspector · ${esc(statusLabel(lot.signature.status))} · signed ${fdt(lot.signature.at)}</span></div></div>` : lot.signature?.img ? `<div class="rsig none" style="color:#9F1239;border-top:1.5px solid #FDA4AF"><b>Signature outdated</b> — decision or QC data changed after ${esc(lot.signature.name)} signed (${fdt(lot.signature.at)}).</div>` : `<div class="rsig none">Not signed yet — sign on the lot status page.</div>`}${sigHistory(lot)}</div>`;
+  return { render: () => `<div class="screen lotscreen" style="max-width:900px">${topbar('Lot report', { left: 'back', backTo: App.prev && !/^lotreport/.test(App.prev) ? App.prev : `lot-${id}-lotid`, right: `<button class="iconbtn" data-act="pr" aria-label="Print">${I.report}</button>` })}${html}<div class="pad no-print row" style="gap:8px"><button class="btn light sp" data-act="exh">Export HTML</button><button class="btn sp" data-act="pdf">PDF (A4)</button></div><div style="height:90px"></div>${tabbar(lot, 'report')}</div>`,
+    actions: { decide: async (el) => { const st2 = el.dataset.s; lot.allocation = lot.allocation || {}; lot.allocation.status = st2; lot.status = st2; await DB.put('lots', lot); App.go(`lot-${lot.id}-status`); }, tab: (el) => App.go(`lot-${id}-${el.dataset.k}`), lotmenu: () => lotSheet(lot), pr: printPage, pdf: () => lotPdfOut(lot), exh: () => exportHtml(`Lot report ${lot.lotNumber || ''}`.trim()) } };
 });
 
 /* ---------- HTML export: one self-contained file (styles, logo, icons and charts inline) ---------- */

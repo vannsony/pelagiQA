@@ -50,6 +50,7 @@ class PdfPage {
     this.o.push(`BT /${b ? 'F2' : 'F1'} ${f3(size)} Tf ${o.cs ? f3(o.cs) + ' Tc ' : ''}${f3(X)} ${f3(PDFH - y)} Td (${pdfStr(s)}) Tj ${o.cs ? '0 Tc ' : ''}ET`);
     return w;
   }
+  poly(pts, fill, stroke, lw = 0.6) { if (fill) this.fill(fill); if (stroke) this.stroke(stroke); this.o.push(`${f3(lw)} w ` + pts.map(([x, y], i) => `${f3(x)} ${f3(PDFH - y)} ${i ? 'l' : 'm'}`).join(' ') + ` h ${fill && stroke ? 'B' : fill ? 'f' : 'S'}`); return this; }
   image(jpeg, x, y, w, h) { const n = this.imgs.push(jpeg); this.o.push(`q ${f3(w)} 0 0 ${f3(h)} ${f3(x)} ${f3(PDFH - y - h)} cm /Im${n} Do Q`); return this; }
 }
 
@@ -125,29 +126,26 @@ async function lotPdf(lot) {
   if (LC?.preReject) { P.rect(M, y, W, 14, '#FFF1F2', '#FDA4AF', 4); P.text(M + 6, y + 10, `PRE-CLASSIFIED REJECTED - above border value: ${LC.over.join(', ')}`, 7.5, { bold: true, color: '#9F1239' }); y += 18; }
   const top = y + 6, LX = M, RX = M + 277, CW = 262;
   /* ===== left column: defects Pareto + inspections ===== */
-  y = top + 8; head(LX, y, 'Defects - unusable fish Pareto', LC ? `usable ${pct(LC.usable, 1)} · recovery ${pct(LC.recovery, 1)}` : '');
-  const D = lotDefects(lot); y += 10;
-  if (D) {
-    const good = D.rows.find((r) => r.k === 'ok'), defs = D.rows.filter((r) => r.k !== 'ok' && r.cons > 0);
-    const sev = (rej) => (rej >= 60 ? '#E11D48' : rej >= 15 ? '#F97316' : '#EAB308');
-    let x = LX; const tot = (good?.cons || 0) + sum(defs.map((r) => r.cons)) || 1;
-    if (good) { const w = good.cons / tot * CW; P.rect(x, y, w, 11, '#16A34A'); if (w > 50) P.text(x + 4, y + 8, `Good ${fmt(good.cons, 1)}%`, 7, { bold: true, color: '#fff' }); x += w; }
-    defs.forEach((r) => { const w = r.cons / tot * CW; P.rect(x, y, Math.max(w - 0.5, 0.5), 11, sev(r.rej)); x += w; });
-    y += 16;
-    const LV = { over: '#E11D48', close: '#F59E0B', ok: '#16A34A', high: '#E11D48', medium: '#F59E0B', low: '#94A3B8' };
-    const par = defs.filter((r) => r.impact > 0).sort((a, z) => z.impact - a.impact), totU = sum(par.map((r) => r.impact)) || 1, maxU = par.length ? par[0].impact : 1;
-    P.text(LX + 30, y + 6, 'share / border', 6, { color: '#6B7A93' }); P.text(LX + CW - 28, y + 6, 'usable pt', 6, { align: 'r', color: '#6B7A93' }); P.text(LX + CW, y + 6, 'cum.', 6, { align: 'r', color: '#6B7A93' }); y += 9;
-    let cum = 0;
-    par.forEach((r) => {
-      cum += r.impact; const bw = CW - 30 - 62;
-      P.rect(LX, y, 24, 11, rejColor(r.rej), null, 3); P.text(LX + 12, y + 8, r.code, 6.5, { bold: true, align: 'c', color: rejInk(r.rej) });
-      P.rect(LX + 30, y, bw, 11, '#F3F6FB', null, 2); P.rect(LX + 30, y, Math.max(1, r.impact / maxU * bw), 11, LV[r.level], null, 2);
-      P.text(LX + 33, y + 8, `${fmt(r.cons, 1)}%${r.border !== null ? ` / ${fmt(r.border, 0)}%${r.level === 'over' ? ' ^ OVER' : r.level === 'close' ? ' * close' : ''}` : ''}`, 6.5, { bold: true, color: '#14213D' });
-      P.text(LX + CW - 28, y + 8, `-${fmt(r.impact, 2)}`, 7.5, { bold: true, align: 'r', color: '#9F1239' }); P.text(LX + CW, y + 8, `${fmt(cum / totU * 100, 0)}%`, 7, { align: 'r', color: '#6B7A93' });
-      y += 13;
+  y = top + 8; head(LX, y, 'Quality performance', LC ? `usable ${pct(LC.usable, 1)} · recovery ${pct(LC.recovery, 1)}` : '');
+  const D = lotDefects(lot), Q = qualityPerf(D); y += 10;
+  if (Q) {
+    const seg = [[Q.good, '#16A34A', 'Good'], [Q.usD, '#F97316', 'Usable discrepancies'], [Q.unus, '#E11D48', 'Unusable discrepancies']];
+    let x = LX; seg.forEach(([v, c]) => { const w = v / 100 * CW; if (w <= 0) return; P.rect(x, y, Math.max(0.5, w - 0.6), 14, c); if (w > 30) P.text(x + w / 2, y + 10, `${fmt(v, 1)}%`, 7.5, { bold: true, align: 'c', color: '#fff' }); x += w; });
+    y += 18; let lx = LX; seg.forEach(([v, c, l]) => { const t = `${l} ${fmt(v, 1)}%`; P.rect(lx, y + 1.5, 7, 7, c, null, 1.5); P.text(lx + 10, y + 8, t, 6.5, { bold: true }); lx += pdfTw(t, 6.5, true) + 20; });
+    y += 14;
+    P.text(LX, y + 6, `Pareto of discrepancies (${Q.basis})`, 7, { bold: true, color: '#3B4A63' }); P.text(LX + CW, y + 6, 'cum.', 6, { align: 'r', color: '#6B7A93' }); y += 9;
+    const totD = sum(Q.dis.map((r) => r.cons)) || 1, maxD = Q.dis.length ? Q.dis[0].cons : 1; let cum = 0;
+    Q.dis.forEach((r) => {
+      cum += r.cons; const over = r.level === 'over', bx = LX + 30, bw = CW - 30 - 70;
+      if (over) P.rect(LX - 2, y - 1.5, CW + 4, 14, '#FFF1F2', '#E11D48', 3, 1.4);
+      P.rect(LX, y, 24, 11, critColor(r.k, r.rej), null, 3); P.text(LX + 12, y + 8, r.code, 6.5, { bold: true, align: 'c', color: critInk(r.k, r.rej) });
+      P.text(bx, y + 5, r.l, 5.8, { bold: true, color: '#3B4A63', maxW: bw + 8 });
+      P.rect(bx, y + 7, bw + 8, 4, '#EEF2F8', null, 1.5); P.rect(bx, y + 7, Math.max(1, r.cons / maxD * (bw + 8)), 4, critColor(r.k, r.rej), null, 1.5);
+      P.text(LX + CW - 26, y + 8, `${fmt(r.cons, 1)}%`, 7.5, { bold: true, align: 'r', color: over ? '#9F1239' : '#14213D' }); P.text(LX + CW, y + 8, `${fmt(cum / totD * 100, 0)}%`, 6.5, { align: 'r', color: '#6B7A93' });
+      y += 14;
     });
-    P.line(LX, y, LX + CW, y, '#14213D', 0.8); P.text(LX, y + 9, 'Unusable', 7.5, { bold: true }); P.text(LX + CW - 28, y + 9, `-${fmt(sum(par.map((r) => r.impact)), 2)} pt`, 7.5, { bold: true, align: 'r', color: '#9F1239' }); y += 13;
-    P.text(LX, y + 6, `${D.n} inspection(s): ${D.nWW} w/w (reference), ${D.nPC} pc/pc, weighted by ${D.basis}. Pt = share x rejection value.`, 5.8, { color: '#6B7A93', maxW: CW }); y += 12;
+    if (!Q.dis.length) { P.text(LX, y + 7, 'No discrepancy recorded.', 7.5, { color: '#166534' }); y += 10; }
+    P.text(LX, y + 6, `${D.n} inspection(s): ${D.nWW} in weight, ${D.nPC} in pieces. Red frame = above border value.`, 5.8, { color: '#6B7A93', maxW: CW }); y += 10;
   } else { P.text(LX, y + 8, 'No inspection recorded.', 8, { color: '#6B7A93' }); y += 14; }
   /* inspections */
   y += 14; head(LX, y, 'Inspections'); y += 6;
@@ -186,15 +184,28 @@ async function lotPdf(lot) {
     y += 15;
   } else { P.text(RX, y + 8, 'Size distribution by-passed (no fish weighed).', 7.5, { color: '#6B7A93' }); y += 14; }
   /* assessment */
-  y += 12; head(RX, y, 'Raw material assessment', g('score').v !== null ? `visual ${fmt(g('score').v, 1)} /5` : ''); y += 8;
+  y += 12; head(RX, y, 'Visual assessment', g('score').v !== null ? `visual ${fmt(g('score').v, 1)} /5` : ''); y += 8;
   const GRADE = { 1: '#E11D48', 2: '#F97316', 3: '#EAB308', 4: '#84CC16', 5: '#16A34A' };
-  let ax = RX; const items = SCORE_ITEMS.filter(([k]) => A.scores?.[k]);
-  items.forEach(([k, l]) => { const t = l, w = pdfTw(t, 6.5) + 18; if (ax + w > RX + CW) { ax = RX; y += 12; } P.circle(ax + 5, y + 5.5, 5, GRADE[A.scores[k]]); P.text(ax + 5, y + 7.8, String(A.scores[k]), 6.5, { bold: true, align: 'c', color: '#fff' }); P.text(ax + 12, y + 7.8, t, 6.5); ax += w; });
-  if (num(A.fatPct) !== null) { const t = `Fat ${fmt(num(A.fatPct), 1)}%`, w = pdfTw(t, 6.5, true) + 8; if (ax + w > RX + CW) { ax = RX; y += 12; } P.rect(ax, y, w, 11, '#2567CF', null, 5); P.text(ax + 4, y + 7.8, t, 6.5, { bold: true, color: '#fff' }); }
-  y += items.length || num(A.fatPct) !== null ? 15 : 0;
+  const items = SCORE_ITEMS.filter(([k]) => A.scores?.[k]);
   const feedTot = sum(Object.values(A.feed || {}));
-  if (feedTot) { P.text(RX, y + 8, 'Feed', 7, { bold: true, color: '#3B4A63' }); let fx = RX + 26; const fw = CW - 26; ['S', 'M', 'L', 'XL'].filter((k) => A.feed[k]).forEach((k) => { const p = A.feed[k] / feedTot, w = p * fw; P.rect(fx, y, Math.max(0.5, w - 1), 11, FEED_COL[k]); if (w > 30) P.text(fx + w / 2, y + 8, `${k} ${fmt(p * 100, 0)}%`, 6.5, { bold: true, align: 'c', color: '#fff' }); fx += w; }); y += 16; }
-  if (!items.length && !feedTot) { P.text(RX, y + 6, 'Not assessed.', 7, { color: '#6B7A93' }); y += 10; }
+  if (items.length >= 3) {
+    const n = items.length, cx = RX + 66, cy = y + 52, Rr = 38, pt = (i, r) => { const a = -Math.PI / 2 + i * 2 * Math.PI / n; return [cx + Math.cos(a) * r, cy + Math.sin(a) * r]; };
+    for (let lv = 5; lv >= 1; lv--) P.poly(items.map((_, i) => pt(i, Rr * lv / 5)), lv === 5 ? '#F4F7FC' : null, '#D5DEEC', 0.5);
+    items.forEach((_, i) => { const [x2, y2] = pt(i, Rr); P.line(cx, cy, x2, y2, '#D5DEEC', 0.5); });
+    P.poly(items.map(([k], i) => pt(i, Rr * A.scores[k] / 5)), '#C9DAF5', '#2567CF', 1.4);
+    items.forEach(([k, l], i) => { const v = A.scores[k], [px, py] = pt(i, Rr * v / 5), [lx, ly] = pt(i, Rr + 8); P.circle(px, py, 2.6, GRADE[v]); const al = Math.abs(lx - cx) < 4 ? 'c' : lx > cx ? 'l' : 'r'; P.text(lx, ly + 2.5, `${l} ${v}`, 5.8, { bold: true, align: al, color: '#0F2A5C' }); });
+    let ry2 = y + 14; const fx0 = RX + 142, fw = CW - 142;
+    if (num(A.fatPct) !== null) { P.text(fx0, ry2, 'Fat content', 6.5, { color: '#6B7A93', bold: true }); P.text(fx0, ry2 + 13, `${fmt(num(A.fatPct), 1)}%`, 13, { bold: true, color: '#2567CF' }); ry2 += 24; }
+    if (feedTot) { P.text(fx0, ry2, 'Feed', 6.5, { color: '#6B7A93', bold: true }); ry2 += 4; let fx = fx0; ['S', 'M', 'L', 'XL'].filter((k) => A.feed[k]).forEach((k) => { const p = A.feed[k] / feedTot, w = p * fw; P.rect(fx, ry2, Math.max(0.5, w - 1), 11, FEED_COL[k]); if (w > 22) P.text(fx + w / 2, ry2 + 8, `${k} ${fmt(p * 100, 0)}%`, 6, { bold: true, align: 'c', color: '#fff' }); fx += w; }); }
+    y += 104;
+  } else {
+    let ax = RX;
+    items.forEach(([k, l]) => { const w = pdfTw(l, 6.5) + 18; if (ax + w > RX + CW) { ax = RX; y += 12; } P.circle(ax + 5, y + 5.5, 5, GRADE[A.scores[k]]); P.text(ax + 5, y + 7.8, String(A.scores[k]), 6.5, { bold: true, align: 'c', color: '#fff' }); P.text(ax + 12, y + 7.8, l, 6.5); ax += w; });
+    if (num(A.fatPct) !== null) { const t = `Fat content ${fmt(num(A.fatPct), 1)}%`, w = pdfTw(t, 6.5, true) + 8; if (ax + w > RX + CW) { ax = RX; y += 12; } P.rect(ax, y, w, 11, '#2567CF', null, 5); P.text(ax + 4, y + 7.8, t, 6.5, { bold: true, color: '#fff' }); }
+    y += items.length || num(A.fatPct) !== null ? 15 : 0;
+    if (feedTot) { P.text(RX, y + 8, 'Feed', 7, { bold: true, color: '#3B4A63' }); let fx = RX + 26; const fw = CW - 26; ['S', 'M', 'L', 'XL'].filter((k) => A.feed[k]).forEach((k) => { const p = A.feed[k] / feedTot, w = p * fw; P.rect(fx, y, Math.max(0.5, w - 1), 11, FEED_COL[k]); if (w > 30) P.text(fx + w / 2, y + 8, `${k} ${fmt(p * 100, 0)}%`, 6.5, { bold: true, align: 'c', color: '#fff' }); fx += w; }); y += 16; }
+    if (!items.length && !feedTot && num(A.fatPct) === null) { P.text(RX, y + 6, 'Not assessed.', 7, { color: '#6B7A93' }); y += 10; }
+  }
   /* BR */
   y += 12; const b = bellyStats(lot); head(RX, y, 'Belly resistance (BR)', 'scale 0-15'); y += 8;
   if (b.n) {
@@ -209,25 +220,33 @@ async function lotPdf(lot) {
   } else { P.text(RX, y + 6, 'Not measured.', 7, { color: '#6B7A93' }); y += 10; }
   /* ===== bottom: photos, comments, signatures, attachment note ===== */
   y = Math.max(leftEnd, y) + 16;
-  const photos = (lot.inspections || []).flatMap((i) => [i.blockPhoto, ...(i.photos || []).map((p) => p?.img)]).filter(Boolean);
+  const photos = lotPhotos(lot), main = photos.find((p) => /blockPhoto$/.test(p.path));
+  const others = photos.filter((p) => p !== main);
   /* main block photo large on the left; other photos, comments and the inspector signature on the right — all kept on this page */
   const bottom = PDFH - M - 14, avail = bottom - y - 10;
-  head(M, y, 'Inspected block', photos.length > 1 ? `${photos.length} photos` : '', W); y += 7;
+  head(M, y, 'Photos', photos.length ? `${photos.length} photo(s)` : '', W); y += 7;
   const ph = Math.max(90, Math.min(212, avail - 6)), pw = ph * 4 / 3, RXb = M + pw + 12, RW = W - pw - 12;
-  if (photos.length) { try { const j = await pdfJpeg(photos[0], 800, 0.62); const s = Math.min(pw / j.w, ph / j.h); P.image(j, M, y, j.w * s, j.h * s); } catch {} }
+  if (main) { try { const j = await pdfJpeg(main.src, 800, 0.62); const s = Math.min(pw / j.w, ph / j.h); P.image(j, M, y, j.w * s, j.h * s); } catch {} }
   else { P.rect(M, y, pw, ph, '#F3F6FB', '#E1E7F0', 4); P.text(M + pw / 2, y + ph / 2, 'No block photo', 8, { align: 'c', color: '#6B7A93' }); }
+  if (main) P.text(M + 3, y + ph + 7, main.cap, 5.8, { color: '#6B7A93', maxW: pw });
   let ry = y;
-  const extra = photos.slice(1, 3);
-  if (extra.length) { const ew = (RW - 6) / 2, eh = ew * 0.75; for (let k = 0; k < extra.length; k++) { try { const j = await pdfJpeg(extra[k], 480, 0.55); const s = Math.min(ew / j.w, eh / j.h); P.image(j, RXb + k * (ew + 6), ry, j.w * s, j.h * s); } catch {} } ry += eh + 8; }
+  /* every other picture as captioned thumbnails above the comments and the signature */
+  if (others.length) {
+    const cols = others.length > 4 ? 3 : 2, ew = (RW - (cols - 1) * 6) / cols, eh = ew * 0.75, room = ph - 64 - ((lot.comments || []).length ? 30 : 0), rows = Math.max(1, Math.floor(room / (eh + 10)));
+    const fit = others.slice(0, cols * rows);
+    for (let k = 0; k < fit.length; k++) { const cx2 = RXb + (k % cols) * (ew + 6), cy2 = ry + Math.floor(k / cols) * (eh + 10); try { const j = await pdfJpeg(fit[k].src, 400, 0.55); const s = Math.min(ew / j.w, eh / j.h); P.image(j, cx2, cy2, j.w * s, j.h * s); } catch {} P.text(cx2, cy2 + eh + 6, fit[k].cap, 5, { color: '#3B4A63', maxW: ew }); }
+    ry += Math.ceil(fit.length / cols) * (eh + 10) + 2;
+    if (others.length > fit.length) { P.text(RXb, ry + 4, `+${others.length - fit.length} more picture(s) in the app / lot report`, 5.8, { color: '#6B7A93' }); ry += 8; }
+  }
   const cm = (lot.comments || []).slice(-3);
   if (cm.length) { P.text(RXb, ry + 8, 'Comments', 8, { bold: true, color: '#0F2A5C' }); ry += 10; cm.forEach((c) => { if (ry > y + ph - 60) return; P.text(RXb, ry + 8, `${c.user} · ${fdt(c.ts)}: ${c.text}`, 6.8, { maxW: RW }); ry += 10; }); }
   /* signature */
   const sy = y + ph - 48;
   P.text(RXb, sy, 'QC inspector', 7, { bold: true, color: '#6B7A93' });
-  const S = lot.signature;
+  const S = sigValid(lot) ? lot.signature : null;
   if (S?.img) { try { const j = await pdfJpeg(S.img, 360, 0.7); const sh = 30, s = Math.min(RW * 0.7 / j.w, sh / j.h); P.image(j, RXb, sy + 4, j.w * s, j.h * s); } catch {} }
   P.line(RXb, sy + 36, RXb + RW, sy + 36, '#94A3B8', 0.6);
-  P.text(RXb, sy + 45, S?.img ? `${S.name} · signed ${fdt(S.at)}` : 'Not signed', 7.5, { bold: !!S?.img, color: S?.img ? '#14213D' : '#B45309' });
+  P.text(RXb, sy + 45, S?.img ? `${S.name} · ${statusLabel(S.status || lot.status)} · signed ${fdt(S.at)}` : lot.signature?.img ? 'Signature outdated - data changed after signing' : 'Not signed', 7.5, { bold: !!S?.img, color: S?.img ? '#14213D' : '#B45309' });
   const data = lotJson(lot, { photos: false });
   P.text(PDFW / 2, PDFH - M + 6, `${APP_NAME} ${APP_VERSION} · data attached in this PDF: ${data.fileName}`, 6, { align: 'c', color: '#6B7A93' });
   const blob = await pdfBuild(P, { name: data.fileName, text: JSON.stringify(data, null, 1) }, `Lot ${lot.lotNumber || ''} - inspection report`);

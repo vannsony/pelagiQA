@@ -18,7 +18,7 @@
    Pre-classified rejected when a criterion's share is above its border value. */
 'use strict';
 
-const CALC_KEYS = ['ok', 'hd', 'bb', 'lbb', 'soft', 'ox', 'ld', 'mash', 'brk', 'fb', 'os', 'fm'];
+const CALC_KEYS = ['ok', 'hd', 'bb', 'lbb', 'soft', 'ox', 'ld', 'xs', 'mash', 'brk', 'fb', 'os', 'fm'];
 const critSpec = (k) => { const s = App.specs.crit?.[k] || {}; const c = critOf(k) || {}; return { rej: num(s.rej) ?? c.rej ?? 100, border: s.border === '' ? null : num(s.border) ?? null }; };
 /* colour of a criterion from its rejection value: 0 % green, small = pale amber, 100 % = deep red */
 function rejColor(rej) {
@@ -101,12 +101,12 @@ function calcBlock(lot, ins) {
   const c = inspCalc(lot, ins);
   const kt = (l, v, cls, sub) => `<div class="kt ${cls || ''}"><small>${l}</small><b>${v}</b>${sub ? `<i>${sub}</i>` : ''}</div>`;
   const usRag = c.usable === null ? '' : c.usable >= 95 ? 'r-g' : c.usable >= 90 ? 'r-a' : 'r-r';
-  const rows = c.rows.filter((r) => r.k === 'ok' || r.pcs || r.kg).map((r) => `<tr class="${r.over ? 'over' : ''}" title="${esc(r.l)}"><td><span class="ccode" style="background:${rejColor(r.rej)};color:${r.k === 'ok' ? '#fff' : rejInk(r.rej)}">${r.code}</span></td>    <td class="num">${c.method === 'ww' ? (r.kg !== null ? fmt(r.kg, 3) : '–') : r.k === 'fm' ? '–' : r.pcs}</td><td class="num"><b>${r.share === null ? '–' : fmt(r.share, 1)}</b></td><td class="num muted">${fmt(r.rej, 0)}</td><td class="num">${r.unusable ? fmt(r.unusable, 2) : '–'}</td><td class="num ${r.over ? 'bad' : 'muted'}">${r.border === null ? '' : fmt(r.border, 0)}${r.over ? ' ⚠' : ''}</td></tr>`).join('');
+  const rows = c.rows.filter((r) => r.k === 'ok' || r.pcs || r.kg).map((r) => `<tr class="${r.over ? 'over' : ''}" title="${esc(r.l)}${r.over ? ` — above border value ${fmt(r.border, 0)}%` : ''}" ${r.over ? 'style="outline:2.5px solid #E11D48;outline-offset:-2px;background:#FFF1F2"' : ''}><td><span class="ccode" style="background:${critColor(r.k, r.rej)};color:${r.k === 'ok' ? '#fff' : critInk(r.k, r.rej)}">${r.code}</span></td>    <td class="num">${c.method === 'ww' ? (r.kg !== null ? fmt(r.kg, 3) : '–') : r.k === 'fm' ? '–' : r.pcs}</td><td class="num"><b>${r.share === null ? '–' : fmt(r.share, 1)}</b></td><td class="num muted">${fmt(r.rej, 0)}</td><td class="num">${r.unusable ? fmt(r.unusable, 2) : '–'}</td></tr>`).join('');
   const inp = [['IW', c.IW], ['NW', c.NW], ['FW', c.FW], ['NTW', c.NTW]].filter(([l, v]) => v !== null || l === 'IW' || (l === 'NW' ? ins.type !== 'defrost' : ins.type === 'defrost')).map(([l, v]) => `${l} <b>${v === null ? '–' : fmt(v, 2) + ' kg'}</b>`).join(' · ');
   return `${c.preReject ? `<div class="prerej">${ragBadge('r')} <b>Pre-classified rejected</b> — above border value: ${c.over.map((r) => `${r.code} ${fmt(r.share, 1)}% &gt; ${fmt(r.border, 0)}%`).join(', ')}</div>` : ''}
     <div class="ktiles">${kt('Usable', pct(c.usable, 1), usRag, `unusable ${pct(c.unusable, 1)}`)}${kt('Drip', pct(c.dl, 1), '', c.dlSrc)}${kt('Extra wt', `${c.extra >= 0 ? '+' : ''}${fmt(c.extra, 1)}%`, '', c.extraSrc)}${kt('Recovery', pct(c.recovery, 1), usRag, 'U×(1−DL)×(1+W)')}</div>
     <div class="kvline small"><span class="mtag">${c.methodLabel}</span>${c.partialW ? '<span class="muted">(weights incomplete → pieces)</span> ' : ''} base: ${c.method === 'ww' ? `${fmt(c.base, 3)} kg (${c.baseSrc})` : `${c.totPcs} pieces`} · ${inp}</div>
-    <div class="tablewrap"><table class="t ctab"><thead><tr><th></th><th class="num">${c.method === 'ww' ? 'kg' : 'pcs'}</th><th class="num">%</th><th class="num">Rej.</th><th class="num">Unus.</th><th class="num">Border</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    <div class="tablewrap"><table class="t ctab"><thead><tr><th></th><th class="num">${c.method === 'ww' ? 'kg' : 'pcs'}</th><th class="num">%</th><th class="num">Rej.</th><th class="num">Unus.</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
 /* ---------- lot defects consolidated over all inspections ----------

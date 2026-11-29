@@ -36,12 +36,12 @@ EditActions.inc = (el) => { const tgt = el.closest('#modal-root') ? Modal.rec : 
 /* ---------- lot model ---------- */
 const LOT_SECTIONS = [
   { k: 'lotid', l: 'Lot', title: 'Lot identification', ic: 'nav-lotid', svg: 'tag', perm: 'newLot' },
-  { k: 'assessment', l: 'Assessment', title: 'Raw material assessment', ic: 'nav-assessment', svg: 'eye', perm: 'newLot' },
   { k: 'parasite', l: 'Parasite', title: 'Parasite', ic: 'nav-parasite', svg: 'fish', perm: 'newLot', f: 'parasite' },
   { k: 'distribution', l: 'Distribution', title: 'Distribution', ic: 'nav-distribution', svg: 'chart', perm: 'newLot', f: 'legacyQC' },
   { k: 'onlineqc', l: 'Online QC', title: 'Online QC', ic: 'nav-onlineqc', svg: 'check', perm: 'newLot', f: 'legacyQC' },
   { k: 'inspection', l: 'Inspection', title: 'Inspection', ic: 'nav-onlineqc', svg: 'check', perm: 'newLot' },
   { k: 'belly', l: 'BR', title: 'Belly resistance (BR)', ic: 'nav-belly', svg: 'gauge', perm: 'newLot' },
+  { k: 'assessment', l: 'Visual', title: 'Visual assessment', ic: 'nav-assessment', svg: 'eye', perm: 'newLot' },
   { k: 'freezing', l: 'Freezing', title: 'Freezing', ic: 'nav-freezing', svg: 'snow', perm: 'newLot', f: 'freezing' },
   { k: 'thawing', l: 'Defrost', title: 'Defrost', ic: 'nav-thawing', svg: 'thermo', perm: 'thawing', f: 'legacyQC' },
 ].filter((s) => !s.f || FEATURES[s.f]);
@@ -307,7 +307,7 @@ QCS.assessment = {
     const FEED_L = { S: 'Small', M: 'Medium', L: 'Large', XL: 'Extra large' };
     const counters = ['S', 'M', 'L', 'XL'].map((k) => `<div class="feedrow"><span class="tag" style="background:${FEED_COL[k]};color:${k === 'M' ? '#222' : '#fff'}">${k}</span><span class="fl">${FEED_L[k]}<small>${feedTot ? pct((A.feed[k] || 0) / feedTot * 100, 0) : ''}</small></span><button type="button" class="m" data-act="inc" data-path="assessment.feed.${k}" data-d="-1" aria-label="Minus ${k}">−</button><output>${A.feed[k] || 0}</output><button type="button" class="p" data-act="inc" data-path="assessment.feed.${k}" data-d="1" aria-label="Plus ${k}">+</button></div>`).join('');
     const nature = ['Vegetal & Animal', 'Animal', 'Vegetal', 'No feed'].map((n) => `<button type="button" class="chip ${A.feedNature === n ? 'on' : ''}" data-act="setv" data-path="assessment.feedNature" data-val="${n}">${n}</button>`).join('');
-    return `${sec('vis', 'Visual aspects', `<div style="margin:-10px -14px 0">${scores}</div><p class="small" style="margin:8px 0">Average score: <b data-calc="avgScore">–</b></p><div class="row">${F.num('assessment.fatPct', 'Fat content (%)', lot, { cls: 'sp' })}${F.photo('assessment.fatPhoto', lot)}</div>`)}
+    return `${sec('vis', 'Visual aspects', `<div style="margin:-10px -14px 0">${scores}</div><p class="small" style="margin:8px 0">Average score: <b data-calc="avgScore">–</b></p><div class="row">${F.num('assessment.fatPct', 'Fat content (%)', lot, { cls: 'sp' })}${F.photo('assessment.fatPhoto', lot, 'Fat content photo')}</div>`)}
     ${sec('feed', 'Feed characteristics', `<div class="center">${Charts.donut(['S', 'M', 'L', 'XL'].map((k) => ({ v: A.feed[k] || 0, c: FEED_COL[k] })), feedTot ? String(feedTot) : '0', 130)}</div><div class="feedrows">${counters}</div>`)}
     ${sec('nat', 'Nature / type of feed', `<div class="chips">${nature}</div>`)}
     ${!FEATURES.histamine ? '' : sec('hist', 'Histamine analysis', `<div class="grid2"><div>${F.num('assessment.histamine.reception', '• At reception — results (ppm)', lot)}${F.photo('assessment.histamine.receptionDoc', lot, 'Attachment')}</div><div>${F.num('assessment.histamine.finished', '• Finished product — results (ppm)', lot)}${F.photo('assessment.histamine.finishedDoc', lot, 'Attachment')}</div></div>`)}
@@ -729,8 +729,8 @@ QCS.status = {
     const pcts = A.sizes.map((s) => `<label class="f"><span>${s} (%)</span><input inputmode="decimal" data-type="num" data-bind="allocation.pct.${s}" value="${esc(A.pct[s] ?? '')}" ${canAlloc ? '' : 'disabled'}></label>`).join('');
     const bar = A.sizes.length ? `<div style="display:flex;height:26px;border-radius:4px;overflow:hidden;margin:6px 0" data-calc="szbar"></div>` : '';
     return `${!FEATURES.allocation ? '' : sec('sz', 'Size allocation', `<div class="chips">${chips}</div>${A.sizes.length ? `<div class="grid3" style="margin-top:10px">${pcts}</div>${bar}<p class="small" data-calc="sztot"></p>` : '<p class="hint">Select the size categories allocated to this lot.</p>'}`)}
-    ${sec('ls', 'Lot status', `${F.status('allocation.status', lot)}${F.area('allocation.conditions', 'Conditions, if any', lot)}${F.area('allocation.factoryComments', 'Comments for factory', lot)}<div class="grid3" style="align-items:end">${F.select('allocation.grading', 'Grading', lot, REF.grading)}${F.check('allocation.bypassFifo', 'By-pass FIFO', lot)}${F.text('allocation.alphaCode', 'Producer alpha code', lot)}</div>`)}
-    ${sec('nc', 'Non-conformances', `<div class="row"><b style="color:var(--blue)" class="sp">Non-conformance?</b>${F.seg('allocation.nc', lot, [['yes', 'Yes'], ['no', 'No']], { colors: { yes: '#E11D48', no: '#16A34A' } })}</div>${A.nc === 'yes' ? F.area('allocation.ncDesc', 'Description of out-of-specification defects encountered', lot) + F.area('allocation.approval', 'Explanation of the lot approval', lot) : ''}`)}
+    ${sec('ls', 'Lot status', `${F.status('allocation.status', lot)}${F.area('allocation.conditions', 'Conditions, if any', lot)}${F.area('allocation.factoryComments', 'Comments for factory', lot)}<div class="grid2" style="align-items:end">${F.select('allocation.grading', 'Grading', lot, REF.grading)}${F.text('allocation.alphaCode', 'Producer alpha code', lot)}</div>`)}
+    ${sec('nc', 'Non-conformances', `<div class="row"><b style="color:var(--blue)" class="sp">Non-conformance?</b>${F.seg('allocation.nc', lot, [['yes', 'Yes'], ['no', 'No']], { colors: { yes: '#E11D48', no: '#16A34A' } })}</div>${A.nc === 'yes' ? `<div class="f"><span>Category (several possible)</span><div class="chips ncchips">${NC_CATS.map((c) => { const on = (A.ncCats || []).includes(c); return `<button type="button" class="chip ${on ? 'on' : ''}" ${on ? 'style="background:#E11D48;border-color:#E11D48;color:#fff"' : ''} data-act="ncCat" data-c="${esc(c)}">${esc(c)}</button>`; }).join('')}</div></div>${F.check('allocation.bypassFifo', 'By-pass FIFO', lot)}${F.area('allocation.ncDesc', 'Description of out-of-specification defects encountered', lot)}${F.area('allocation.approval', 'Explanation of the lot approval', lot)}` : ''}`)}
     ${sec('sig', 'Inspector signature', sigBlock(lot))}
     <div class="pad"><button class="btn block" data-act="go" data-to="lotreport-${lot.id}">View lot report</button></div>`;
   },
@@ -744,7 +744,18 @@ QCS.status = {
   actions: {
     sigclr: () => { const c = $('.sigpad'); if (c) { c.getContext('2d').clearRect(0, 0, c.width, c.height); c.dataset.ink = ''; } },
     sigredo: async () => { const lot = App.view.rec; if (lot.signature?.img && !(await confirmBox('Replace the signature?', 'Sign again'))) return; delete lot.signature; App.dirty(); App.rerender(); },
-    sigok: () => { const lot = App.view.rec, c = $('.sigpad'); if (!c || !c.dataset.ink) return toast('Sign in the box first'); lot.signature = { name: fullName(App.user), at: new Date().toISOString(), img: sigTrim(c) }; App.dirty(); App.rerender(); toast('Signature saved'); },
+    ncCat: (el) => { const A = App.view.rec.allocation, c = el.dataset.c; A.ncCats = (A.ncCats || []).includes(c) ? A.ncCats.filter((x) => x !== c) : [...(A.ncCats || []), c]; App.dirty(); App.rerender(); },
+    sigok: async () => {
+      const lot = App.view.rec, c = $('.sigpad');
+      if ((lot.status || 'in_progress') === 'in_progress') return toast('Choose the lot decision first');
+      if (!c || !c.dataset.ink) return toast('Sign in the box first');
+      const now = new Date().toISOString();
+      lot.decidedAt = now; lot.decidedBy = fullName(App.user);
+      lot.signature = { name: fullName(App.user), at: now, img: sigTrim(c), status: lot.status, hash: lotSealHash(lot) };
+      lot.signatures = [...(lot.signatures || []), { name: lot.signature.name, at: now, status: lot.status, hash: lot.signature.hash }];
+      App.dirty(); await App.flush(); App.rerender(); toast('Signature saved — decision sealed');
+      onLotDecided(lot);
+    },
     szt: (el) => {
       const A = App.view.rec.allocation, s = el.dataset.s;
       A.sizes = A.sizes.includes(s) ? A.sizes.filter((x) => x !== s) : [...A.sizes, s];
@@ -752,7 +763,7 @@ QCS.status = {
       A.sizes.forEach((x, i) => (A.pct[x] = i === 0 ? Math.round((100 - each * (n - 1)) * 10) / 10 : each));
       App.dirty(); App.rerender();
     },
-    setv: (el) => { const lot = App.view.rec, before = lot.status; EditActions.setv(el); lot.status = lot.allocation.status || 'in_progress'; App.dirty(); if (el.dataset.path === 'allocation.status' && lot.status !== before) onLotDecided(lot); },
+    setv: (el) => { const lot = App.view.rec; EditActions.setv(el); lot.status = lot.allocation.status || 'in_progress'; App.dirty(); if (el.dataset.path === 'allocation.status' || el.dataset.path === 'allocation.nc') App.rerender(); },
   },
 };
 
@@ -771,7 +782,7 @@ function specsTables(edit) {
   <h4>• Belly resistance (BR) zones</h4><div class="tablewrap"><table class="t specs"><tbody>${BR_ZONES.map(([k, l, c], i) => { const z = brSpec(); return `<tr><td><span class="ccode" style="background:${c};color:#fff">${l}</span></td><td class="num">${i === 0 ? '0' : edit ? inp(`br.${k}`, S.br?.[k] ?? z[k]) : z[k]}</td><td class="num">${i === 3 ? '15 (≥ 15)' : `&lt; ${z[BR_ZONES[i + 1][0]]}`}</td></tr>`; }).join('')}</tbody></table></div><p class="small muted">From the first value (included) up to the next zone; the last button of the BR grid is ≥ 15.</p>
   <h4>• Inspection criteria</h4><p class="small muted" style="margin-top:-4px">Rejection value = % of the category that is unusable. Border value = share of the inspected fish (pieces or net weight) above which the lot is pre-classified as rejected.</p>
   <div class="tablewrap"><table class="t specs crit"><thead><tr><th></th><th>Criterion</th><th class="num">Rejection %</th><th class="num">Border %</th></tr></thead><tbody>
-  ${CRIT.map((c) => { const sp = critSpec(c.k); return `<tr><td><span class="ccode" style="background:${rejColor(sp.rej)};color:${c.k === 'ok' ? '#fff' : rejInk(sp.rej)}">${c.code}</span></td><td><b>${esc(c.l)}</b></td><td class="num">${c.k === 'ok' ? '0' : inp(`crit.${c.k}.rej`, S.crit?.[c.k]?.rej)}</td><td class="num">${c.k === 'ok' ? '' : inp(`crit.${c.k}.border`, S.crit?.[c.k]?.border)}</td></tr>`; }).join('')}</tbody></table></div>
+  ${CRIT.map((c) => { const sp = critSpec(c.k); return `<tr><td><span class="ccode" style="background:${critColor(sp.k, sp.rej)};color:${c.k === 'ok' ? '#fff' : critInk(sp.k, sp.rej)}">${c.code}</span></td><td><b>${esc(c.l)}</b></td><td class="num">${c.k === 'ok' ? '0' : inp(`crit.${c.k}.rej`, S.crit?.[c.k]?.rej)}</td><td class="num">${c.k === 'ok' ? '' : inp(`crit.${c.k}.border`, S.crit?.[c.k]?.border)}</td></tr>`; }).join('')}</tbody></table></div>
   <details class="card defs"><summary><b>Definitions of the criteria</b></summary>${CRIT.map((c) => `<div class="defrow"><img src="assets/icons/c-${c.k}.png" alt=""><div><b>${c.code} · ${esc(c.l)}</b><p>${esc(c.d)}</p>${c.diff ? `<p class="muted"><i>Main difference:</i> ${esc(c.diff)}</p>` : ''}</div></div>`).join('')}</details>
   <h4>• Defaults when weights are missing</h4><div class="tablewrap"><table class="t specs"><tbody><tr><td>Default drip loss DL (def) — used when FW or NTW is missing</td><td class="num">${inp('dripDefault', S.dripDefault)} %</td></tr><tr><td>Default extra weight ±W% (def) — used when IW, NW or NTW is missing</td><td class="num">${inp('extraDefault', S.extraDefault)} %</td></tr></tbody></table></div>
   <h4>• Calculation</h4><div class="calcbox small"><p><b>Share</b> of each criterion: pieces / total pieces (% pc/pc, when only pieces are counted) or weight / NW (fresh) · NTW (defrost) (% w/w, when category weights are recorded). Foreign matter counts in w/w only.</p><p><b>Unusable</b> = Σ share × rejection value · <b>Usable</b> = 1 − unusable</p><p><b>Drip loss</b> = 1 − NTW / FW (default when missing) · <b>Extra weight</b> = NW / IW − 1 (fresh), NTW / IW − 1 (defrost), default when missing</p><p><b>Recovery</b> = usable × (1 − drip) × (1 + extra weight)</p></div>
@@ -782,15 +793,29 @@ function specsTables(edit) {
 /* ---------- inspector signature (drawn with the finger, name and time added automatically) ----------
    styles are inline and the drawing is handled at document level, so it works even with an older app.css cached,
    and the page never scrolls while signing (touch-action none + touchmove prevented) */
+const NC_CATS = ['Cold chain', 'Fish quality', 'Fish weight', 'Fish length', 'Mixed species of interest', 'Parasitism', 'Foreign matter', 'Documentation', 'Other'];
+/* the signature seals the decision and the QC data: any later change makes it outdated and asks for a new one */
+function lotSealHash(lot) {
+  const skip = new Set(['signature', 'signatures', 'updated', 'updatedAt', 'modified', 'sentAt', 'decidedAt', 'decidedBy']);
+  const str = JSON.stringify(lot, (k, v) => (skip.has(k) ? undefined : v));
+  let h = 5381; for (let i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36);
+}
+const sigValid = (lot) => !!(lot.signature?.img && lot.signature.hash && lot.signature.hash === lotSealHash(lot));
+function sigHistory(lot) {
+  const H = (lot.signatures || []).slice().reverse(); if (!H.length) return '';
+  return `<div class="sighist" style="margin-top:10px"><div style="font-size:12px;font-weight:700;color:#6B7A93;margin-bottom:4px">Signature history</div>${H.map((h, n) => { const cur = n === 0 && sigValid(lot); return `<div style="display:flex;justify-content:space-between;gap:8px;font-size:12px;padding:4px 0;border-top:1px solid #EEF2F7"><span><b>${esc(h.name)}</b> · ${fdt(h.at)} · ${esc(statusLabel(h.status || 'in_progress'))}</span><span style="font-weight:700;color:${cur ? '#16A34A' : '#94A3B8'}">${cur ? 'valid' : 'superseded'}</span></div>`; }).join('')}</div>`;
+}
 function sigBlock(lot) {
-  const S = lot.signature;
-  return S?.img ? `<div class="sigdone" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><img src="${S.img}" alt="Signature" style="height:80px;max-width:60%;background:#fff;border-bottom:1.5px solid #CBD5E1"><div style="display:flex;flex-direction:column;flex:1;min-width:140px"><b style="font-size:15px">${esc(S.name)}</b><span style="font-size:12px;color:#6B7A93">QC inspector · signed ${fdt(S.at)}</span></div><button class="btn light" data-act="sigredo">Sign again</button></div>`
+  const S = lot.signature, valid = sigValid(lot);
+  const warn = S?.img && !valid ? `<div style="background:#FFF1F2;border:1.5px solid #FDA4AF;color:#9F1239;border-radius:10px;padding:8px 10px;font-size:13px;margin-bottom:8px"><b>Signature outdated</b> — the decision or the QC data changed after ${esc(S.name)} signed on ${fdt(S.at)}. Sign again to seal the lot.</div>` : '';
+  return warn + (valid ? `<div class="sigdone" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><img src="${S.img}" alt="Signature" style="height:80px;max-width:60%;background:#fff;border-bottom:1.5px solid #CBD5E1"><div style="display:flex;flex-direction:column;flex:1;min-width:140px"><b style="font-size:15px">${esc(S.name)}</b><span style="font-size:12px;color:#6B7A93">QC inspector · signed ${fdt(S.at)}</span></div><button class="btn light" data-act="sigredo">Sign again</button></div>`
     : `<div class="sigwrap" style="position:relative;border:2px dashed #94A3B8;border-radius:12px;background:#fff;touch-action:none;-webkit-user-select:none;user-select:none">
          <canvas class="sigpad" width="900" height="330" aria-label="Signature box" style="display:block;width:100%;height:190px;touch-action:none;cursor:crosshair"></canvas>
          <span style="position:absolute;left:16px;right:16px;bottom:26px;border-top:1.5px solid #CBD5E1;padding-top:3px;font-size:12px;color:#6B7A93;pointer-events:none">${esc(fullName(App.user))}</span>
          <span style="position:absolute;left:12px;top:8px;font-size:11px;color:#94A3B8;pointer-events:none">Sign here</span></div>
        <div class="row" style="gap:8px;margin-top:8px"><button class="btn light" data-act="sigclr">Clear</button><button class="btn sp" data-act="sigok">Validate signature</button></div>
-       <p class="hint" style="margin:6px 0 0">Signed as <b>${esc(fullName(App.user))}</b> (inspector name, ⋮ menu on Home). Date and time are added automatically.</p>`;
+       <p class="hint" style="margin:6px 0 0">Signed as <b>${esc(fullName(App.user))}</b> (inspector name, ⋮ menu on Home). Date and time are added automatically.</p>`) + sigHistory(lot);
 }
 function sigInit() {}
 (() => {

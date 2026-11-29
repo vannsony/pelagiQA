@@ -1,13 +1,13 @@
 /* DENIS QA — Inspection (fresh or defrost): defect count + weight distribution in one pass */
 'use strict';
 
-const INSP_ORDER = ['hd', 'bb', 'lbb', 'soft', 'ox', 'ld', 'mash', 'brk', 'fb', 'oc', 'gc', 'fwg', 'tails', 't1'];
+const INSP_ORDER = ['hd', 'bb', 'lbb', 'soft', 'ox', 'ld', 'xs', 'mash', 'brk', 'fb', 'oc', 'gc', 'fwg', 'tails', 't1'];
 function inspCats(lot, type) {
-  const keys = new Set(['hd', ...qcDefectKeys(lot), 'ox', ...(type === 'defrost' ? ['fb'] : [])]);
+  const keys = new Set(['hd', ...qcDefectKeys(lot), 'ox', 'xs', ...(type === 'defrost' ? ['fb'] : [])]);
   return INSP_ORDER.filter((k) => keys.has(k)).map((k) => REF.defects.find((d) => d.k === k));
 }
 const catLabel = (k) => (k === 'ok' ? 'good' : (REF.defects.find((d) => d.k === k)?.l || k).toLowerCase());
-const SHORT = { hd: 'HD', bb: 'BB', lbb: 'LBB', soft: 'S', ox: 'O2', ld: 'LD', mash: 'M', brk: 'BRK', fb: 'FB', oc: 'OC', gc: 'GC', fwg: 'FwG', tails: 'T', t1: 'T<1', ok: 'OK' };
+const SHORT = { hd: 'HD', bb: 'BB', lbb: 'LBB', soft: 'S', ox: 'O2', ld: 'LD', xs: 'XS', mash: 'M', brk: 'BRK', fb: 'FB', oc: 'OC', gc: 'GC', fwg: 'FwG', tails: 'T', t1: 'T<1', ok: 'OK' };
 const SP_ORDER = [0, 1, 3, 2];
 
 function newInspection(lot, type) {
@@ -72,8 +72,8 @@ QCS.inspection = {
           <div class="f"><span>3 · Inspected block</span><div class="seg wnseg">${[1, 2, 3, 4].map((n) => `<button type="button" class="${(num(r.nBlocks) || 1) === n ? 'on' : ''}" data-act="setv" data-path="nBlocks" data-val="${n}">${n} block${n > 1 ? 's' : ''}</button>`).join('')}</div></div>
           <div class="grid2"><div class="f iwinfo"><span>IW · Invoiced weight</span><b>${lotBlockKg(lot) ? fmt(lotBlockKg(lot) * (num(r.nBlocks) || 1), 2) + ' kg' : '–'}</b><small>${lotBlockKg(lot) ? `${fmt(lotBlockKg(lot), 2)} kg / block (Lot ID)` : 'set the invoiced weight/unit in Lot ID'}</small></div>${r.type === 'defrost' ? F.num('fw', 'FW · Frozen weight (kg)', r) : F.num('nw', 'NW · Net weight (kg)', r)}</div>
           ${r.type === 'defrost' ? F.dt('defrostStart', 'Defrost start', r) : ''}
-          <div class="f"><span>4 · Size distribution — fish to weigh, then count only</span><div class="seg wnseg">${[[0, 'Skip'], [10, '10'], [20, '20'], [30, '30'], [50, '50'], [100, '100']].map(([n, l]) => `<button type="button" class="${num(r.weighN) === n ? 'on' : ''}" data-act="setv" data-path="weighN" data-val="${n}">${l}</button>`).join('')}</div></div>
-          ${F.num('weighN', 'or another number', r)}`,
+          <div class="f"><span>4 · Size distribution — fish to weigh, then count only</span><div class="seg wnseg">${[[0, 'Skip'], [10, '10'], [30, '30'], [50, '50'], [100, '100'], [9999, 'All']].map(([n, l]) => `<button type="button" class="${num(r.weighN) === n ? 'on' : ''}" data-act="setv" data-path="weighN" data-val="${n}">${l}</button>`).join('')}</div></div>
+          <p class="hint" style="margin:4px 0 0">You can change it during the count with the ⚖ button.</p>`,
         buttons: [['Start', 'istart', () => { const R = Modal.rec, ins = newInspection(lot, R.type); Object.assign(ins, { temp: num(R.temp), nBlocks: num(R.nBlocks) || 1, nw: R.type === 'defrost' ? null : num(R.nw), fw: R.type === 'defrost' ? num(R.fw) : null, weighN: Math.max(0, num(R.weighN) ?? 30), defrostStart: R.type === 'defrost' ? R.defrostStart || nowLocal() : null }); lot.inspections.push(ins); App.view.st.edit = lot.inspections.length - 1; Object.assign(App.view.st, { sp: 0, cat: 'ok', buf: '' }); closeModal(); App.dirty(); App.rerender(); window.scrollTo(0, 0); }, '']],
       });
     },
@@ -103,6 +103,7 @@ QCS.inspection = {
     iwn: () => { const ins = App.view.rec.inspections[App.view.st.edit], wn = weighedN(ins), set = (n) => { ins.weighN = Math.max(wn, n); App.dirty(); App.rerender(); };
       openPop([{ label: `Size distribution: ${wn} weighed of ${ins.weighN}`, fn: () => {} }, { label: 'Stop weighing now — count only', fn: () => set(wn) }, { label: '+10 fish to weigh', fn: () => set(ins.weighN + 10) }, { label: '−10 fish to weigh', fn: () => set(ins.weighN - 10) }, { label: 'Weigh every fish', fn: () => set(9999) }]); },
     imore: () => { const ins = App.view.rec.inspections[App.view.st.edit]; ins.weighN = weighedN(ins) + 10; App.dirty(); App.rerender(); toast('Weigh 10 more fish'); },
+    iwskip: () => { const ins = App.view.rec.inspections[App.view.st.edit]; ins.catKg = {}; ins.spKg = {}; ins.fmKg = null; ins.wSkipped = true; QCS.inspection.actions.iphase({ dataset: { p: 'final' } }); toast('Weights skipped — calculation in % pieces'); },
     icam: () => blockCamera(App.view.rec, App.view.rec.inspections[App.view.st.edit]),
     ifinish: async (el) => { const lot = App.view.rec, ins = lot.inspections[App.view.st.edit]; await App.flush();
       if (ins.type === 'defrost' && num(ins.ntw) === null) { const f = $('.ntwf input'); if (f) { f.focus(); f.scrollIntoView({ block: 'center' }); } if (!(await confirmBox('<b>NTW (net thawed weight) is empty.</b><br>Without it the drip loss and extra weight use the default values. Finish anyway?', 'Finish anyway'))) return; }
@@ -180,9 +181,9 @@ function countView(lot, ins, st) {
   else right = `<div class="cntpanel"><b>${esc(spName(lot, sp))}</b><div class="row" style="gap:8px"><button class="btn light" style="flex:1;font-size:22px" data-act="iminus">−1</button><button class="btn" style="flex:2;font-size:22px" data-act="iplus">+1</button></div><span>${x.sp[sp]} counted</span></div>`;
   const tiles = [{ k: 'ok', l: 'Good fish' }, ...cats];
   /* criteria tiles: colour = rejection value (green for good, pale amber → deep red at 100 %) */
-  const sev = (rej) => (rej <= 0 ? 'ok' : rej < 15 ? 'y' : rej < 60 ? 'o' : 'r');
-  const bubbles = `<div class="ctiles">${tiles.map((d) => { const rej = d.k === 'ok' ? 0 : critSpec(d.k).rej; return `<div class="ct s-${sev(rej)} ${st.cat === d.k ? (sp === 0 ? 'sel' : 'sel dim') : ''}"><button type="button" class="ct-b" aria-pressed="${st.cat === d.k}" aria-label="${esc(d.l)}" title="${esc(d.l)} · rejection ${fmt(rej, 0)}%" data-act="icat" data-k="${d.k}"><span class="ct-top"><b>${d.k === 'ok' ? 'OK' : SHORT[d.k] || ''}</b><em>${x.cnt[d.k] || 0}</em></span><img src="assets/icons/c-${d.k}.png" alt=""></button>${x.cnt[d.k] ? `<button type="button" class="ct-m" data-act="idec" data-k="${d.k}" aria-label="Remove one ${esc(d.l)}">−</button>` : ''}</div>`; }).join('')}</div>`;
-  return `<div class="insp count">${inspHead(ins, i, `<span class="ih-n"><b>${x.all}</b> fish</span><button type="button" class="ih-w ${counting ? 'done' : ''}" data-act="iwn">⚖ ${ins.weighN === 0 ? 'skip' : `${wn}/${ins.weighN}`}</button>`)}${strip}
+  const sev = (rej, k) => (k === 'ok' ? 'ok' : rej < 15 ? 'y' : rej < 60 ? 'o' : 'r');
+  const bubbles = `<div class="ctiles">${tiles.map((d) => { const rej = d.k === 'ok' ? 0 : critSpec(d.k).rej; return `<div class="ct s-${sev(rej, d.k)} ${st.cat === d.k ? (sp === 0 ? 'sel' : 'sel dim') : ''}"><button type="button" class="ct-b" aria-pressed="${st.cat === d.k}" aria-label="${esc(d.l)}" title="${esc(d.l)} · rejection ${fmt(rej, 0)}%" data-act="icat" data-k="${d.k}"><span class="ct-top"><b>${d.k === 'ok' ? 'OK' : SHORT[d.k] || ''}</b><em>${x.cnt[d.k] || 0}</em></span><img src="assets/icons/c-${d.k}.png" alt=""></button>${x.cnt[d.k] ? `<button type="button" class="ct-m" data-act="idec" data-k="${d.k}" aria-label="Remove one ${esc(d.l)}">−</button>` : ''}</div>`; }).join('')}</div>`;
+  return `<div class="insp count">${inspHead(ins, i, `<span class="ih-n"><b>${x.all}</b> fish</span><button type="button" class="ih-w ${counting ? 'done' : ''}" data-act="iwn">⚖ ${ins.weighN === 0 ? 'skip' : ins.weighN >= 9999 ? `${wn}/all` : `${wn}/${ins.weighN}`}</button>`)}${strip}
     <div class="dval"><span class="dv-l"><small>${counting && sp !== 2 ? 'Counting' : 'Weight'}</small><b>${label}</b></span><input id="iwt" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="${counting && sp !== 2 ? '—' : '0'}" value="${esc(st.buf || '')}" ${counting && sp !== 2 ? 'disabled' : ''} aria-label="Weight"><span class="unit">g</span></div>
     <div class="kp2"><div class="side">${side}</div>${right}</div>
     ${bubbles}
@@ -198,7 +199,7 @@ function weightsView(lot, ins, st) {
   const fm = x.fm.length ? row('fm', `inspections.${i}.fmKg`, ins.fmKg, `${x.fm.length} item(s)`, 'FM', 'Foreign matter', critSpec('fm').rej) : '';
   return `${inspHead(ins, i)}<div class="pad"><h3 style="margin:4px 0;color:var(--blue)">Weight per criterion <span class="small muted">(kg, optional)</span></h3>
     <p class="hint">Weigh all the fish of each criterion together → calculation in % weight/weight (on ${ins.type === 'defrost' ? 'NTW' : 'NW'}). Leave empty → calculation in % pieces/pieces.</p>${rows || '<p class="muted">No fish counted.</p>'}${os}${fm}
-    <div class="row" style="margin-top:14px"><button class="btn light" data-act="iphase" data-p="photo">◀ Photos</button><button class="btn sp" data-act="iphase" data-p="final">Next: IW · ${ins.type === 'defrost' ? 'FW · NTW' : 'NW · drip test'}</button></div></div>`;
+    <div class="row" style="margin-top:14px"><button class="btn light" data-act="iphase" data-p="photo">◀ Photos</button><button class="btn light" data-act="iwskip">Skip ▶</button><button class="btn sp" data-act="iphase" data-p="final">Next: IW · ${ins.type === 'defrost' ? 'FW · NTW' : 'NW'}</button></div></div>`;
 }
 /* photo of the inspected block: good fish on one side, discrepancies grouped by category on the other */
 const BLOCK_SKETCH = `<svg viewBox="0 0 220 110" class="sketch" aria-hidden="true"><rect x="2" y="2" width="216" height="106" rx="8" fill="#f7f9fc" stroke="#9fb3d6" stroke-width="2"/><line x1="110" y1="8" x2="110" y2="102" stroke="#9fb3d6" stroke-dasharray="4 4"/>
@@ -216,7 +217,7 @@ function photoView(lot, ins, st) {
     <div id="blockph" class="camrow">${ins.blockPhoto ? '' : `<button type="button" class="btn big" data-act="icam">${LI.camera} Open camera with guide</button>`}<label class="btn light" for="blklib">Library</label><input id="blklib" type="file" accept="image/*" data-photo="inspections.${i}.blockPhoto" hidden></div>
     <h4 class="vh">Extra pictures</h4>${extras || '<p class="muted small">None yet.</p>'}
     <div class="row" style="align-items:center;gap:8px">${F.photo(`inspections.${i}.photos.${ins.photos.length}.img`, lot, 'Add a picture')}</div>
-    <div class="row" style="margin-top:14px"><button class="btn light" data-act="iphase" data-p="count">◀ Back to count</button><button class="btn sp" data-act="iphase" data-p="weights">Next: weights ▶</button></div></div>`;
+    <div class="row" style="margin-top:14px"><button class="btn light" data-act="iphase" data-p="count">◀ Back to count</button><button class="btn sp" data-act="iphase" data-p="weights">${ins.blockPhoto ? 'Next: weights ▶' : 'Skip photo ▶'}</button></div></div>`;
 }
 function finalView(lot, ins, st) {
   const i = st.edit, D = ins.type === 'defrost', W = inspW(ins, lot);
@@ -227,7 +228,7 @@ function finalView(lot, ins, st) {
     ${D ? `<div class="ntwbox ${num(ins.ntw) === null ? 'todo' : 'done'}"><div class="ntw-h"><b>NTW · Net thawed weight</b><span>${num(ins.ntw) === null ? 'To fill in before finishing' : '✓ Recorded'}</span></div>${F.num(`inspections.${i}.ntw`, 'kg', lot, { cls: 'ntwf', hist: false })}<small>Weigh the whole block after defrosting (kg). Used for drip loss, extra weight and the % w/w.</small></div>` : ''}
     <div class="grid2"><div class="f iwinfo"><span>IW · Invoiced weight</span><b>${W.IW !== null ? fmt(W.IW, 2) + ' kg' : '–'}</b><small>${lotBlockKg(lot) ? `${fmt(lotBlockKg(lot), 2)} kg / block × ${Math.max(1, num(ins.nBlocks) || 1)}` : 'from Lot ID (not set)'}</small></div>${D ? F.num(`inspections.${i}.fw`, 'FW · Frozen weight', lot) : F.num(`inspections.${i}.nw`, 'NW · Net weight (fresh)', lot)}
 </div>
-    ${D ? `<div class="grid2">${F.dt(`inspections.${i}.defrostStart`, 'Defrost start', lot)}${F.dt(`inspections.${i}.end`, 'Defrost end / weighing', lot)}</div>` : `<details class="card"><summary><b>Drip test on a frozen sample</b> <span class="small muted">(optional)</span></summary><div class="grid2">${F.num(`inspections.${i}.fw`, 'FW · Frozen weight', lot)}${F.num(`inspections.${i}.ntw`, 'NTW · Net thawed weight', lot)}</div></details>`}
+    ${D ? `<div class="grid2">${F.dt(`inspections.${i}.defrostStart`, 'Defrost start', lot)}${F.dt(`inspections.${i}.end`, 'Defrost end / weighing', lot)}</div>` : ''}
     <div data-calc="icalc"></div>
     <div class="row" style="margin-top:10px"><button class="btn light" data-act="iphase" data-p="weights">◀ Back</button><button class="btn sp" data-act="ifinish">Finish inspection</button></div></div>`;
 }
@@ -282,6 +283,9 @@ const CAM_CSS = `
 .gcam .gc-shot:active{background:#cfd8e6}
 .gcam .gc-lib{border:1.5px solid rgba(255,255,255,.65);background:transparent;color:#fff;border-radius:9px;padding:7px 8px;font:inherit;font-size:12px;-webkit-appearance:none;appearance:none}
 .gcam .gc-foot span{display:none}
+.gcam .gc-side{display:flex;flex-direction:column;gap:6px;min-width:64px}
+.gcam .gc-fl.on{background:#FACC15;color:#422006;border-color:#FACC15}
+.gcam .gc-fl[disabled]{opacity:.4}
 @media (orientation:landscape){.gcam .gc-x{left:12px;right:auto}.gcam .gc-foot{flex-direction:column-reverse;gap:6px}.gcam .gc-lib{width:100%}}
 @media (orientation:portrait){
   .gcam{flex-direction:column}
@@ -311,7 +315,7 @@ async function blockCamera(lot, ins) {
     <button type="button" class="gc-x" aria-label="Close">✕</button><div class="gc-panel">
       <div class="gc-hint">Drag each tag onto its pile, then shoot. Works upright or sideways.</div>
       <div class="gc-list">${tags.map((t) => `<button type="button" class="gc-chip" data-id="${t.id}" style="--c:${t.c}"><b>${esc(t.code)}</b><span>${t.n}</span>${t.l ? `<small>${esc(t.l)}</small>` : ''}</button>`).join('')}</div>
-      <div class="gc-foot"><button type="button" class="gc-lib">Library</button><button type="button" class="gc-shot" aria-label="Take the picture"></button><span></span></div></div>`;
+      <div class="gc-foot"><div class="gc-side"><button type="button" class="gc-lib">Library</button><button type="button" class="gc-lib gc-skip">Skip ▶</button></div><button type="button" class="gc-shot" aria-label="Take the picture"></button><div class="gc-side"><button type="button" class="gc-lib gc-fl" disabled>⚡ Flash</button></div></div></div>`;
   document.body.appendChild(root);
   const box = root.querySelector('.gc-box'), layer = root.querySelector('.gc-tags');
   const drawTags = () => {
@@ -339,9 +343,16 @@ async function blockCamera(lot, ins) {
   const close = async () => { try { stream && stream.getTracks().forEach((t) => t.stop()); } catch {} try { screen.orientation?.unlock?.(); } catch {} try { if (document.fullscreenElement) await document.exitFullscreen(); } catch {} root.remove(); };
   root.querySelector('.gc-x').onclick = close;
   root.querySelector('.gc-lib').onclick = async () => { await close(); fallback(); };
+  root.querySelector('.gc-skip').onclick = async () => { await close(); ins.photoSkipped = true; ins.phase = 'weights'; App.dirty(); App.rerender(); window.scrollTo(0, 0); toast('Block photo skipped'); };
   try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false }); }
   catch (e) { await close(); toast('Camera not allowed — choose from the library'); return fallback(); }
   const v = root.querySelector('video'); v.muted = true; v.setAttribute('playsinline', ''); v.srcObject = stream;
+  /* flash = torch of the back camera, when the phone offers it */
+  const track = stream.getVideoTracks()[0], fl = root.querySelector('.gc-fl'); let torch = false;
+  const torchOk = () => { try { return !!track?.getCapabilities?.().torch; } catch { return false; } };
+  const armFlash = () => { if (!torchOk()) { fl.textContent = 'No flash'; return; } fl.disabled = false; fl.textContent = '⚡ Flash off'; };
+  fl.onclick = async () => { torch = !torch; try { await track.applyConstraints({ advanced: [{ torch }] }); fl.classList.toggle('on', torch); fl.textContent = torch ? '⚡ Flash on' : '⚡ Flash off'; } catch { torch = false; fl.textContent = 'No flash'; fl.disabled = true; } };
+  setTimeout(armFlash, 600);
   v.addEventListener('playing', () => root.querySelector('.gc-wait')?.remove(), { once: true });
   try { await v.play(); } catch {}
   setTimeout(() => { if (root.isConnected && !v.videoWidth) { const w = root.querySelector('.gc-wait'); if (w) w.innerHTML = 'No camera image.<br>Close (✕) and use Library, or allow the camera for this site.'; } }, 6000);
