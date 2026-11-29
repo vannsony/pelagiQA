@@ -208,3 +208,14 @@ V#.## = major . build (+0.01 per delivered build). History: V1.00–V1.05 (Justi
 - Lot report: decision block inline (not fixed), lot menu bar at the bottom, "Quality performance" bar (good / usable / unusable discrepancies), Pareto by share % (weight, else pieces) with red frame above border value, radar for the visual assessment, every picture of the lot with a caption (fat content photo labelled).
 - Size distribution: Pcs / Weight % toggle, step presets 1, 5, 10, 25, 50, 100 g.
 - PDF updated with the same visuals.
+
+## v4.17
+- Size distribution step: slider (cursor) gliding over the preset steps 1, 5, 10, 25, 50, 100 g, no buttons.
+
+## v4.18
+- Step cursor: round stops on the track (1, 5, 10, 25, 50, 100 g), glide to snap.
+- Lot status: producer alpha code removed; grading as buttons (P A B C D E) with an "Other grading" input.
+- Lot ID: unloading place in Boat & fishing (with remembered values); Boat & fishing and Quantity closed when the page opens.
+
+## v4.19
+- Lot report: the lot decision box stays on screen under the top bar while scrolling; choosing a decision removes it and opens the lot status page.
