@@ -221,10 +221,10 @@ QCS.lotid = {
     }, lot);
     if (!FEATURES.lotExtras) {
       return `${sec('gen', 'Lot', `<div class="grid2">${F.text('lotNumber', 'Lot number', lot, { req: 1 })}${F.date('productionDate', 'Production date', lot)}</div>${F.text('lotId.producer', 'Producer', lot)}${F.choice('lotId.fishType', 'Fish type', lot, REF.fishTypes)}${F.choice('lotId.productType', 'Product type', lot, REF.productTypes)}`)}
-    ${sec('boat', 'Boat & fishing', `${F.text('lotId.boat', 'Boat name (optional)', lot)}${F.choice('lotId.fishing', 'Fishing (optional)', lot, REF.fishingTypes)}`, true, '<span class="opt-tag">optional</span>')}
+    ${sec('boat', 'Boat & fishing', `${F.text('lotId.boat', 'Boat name (optional)', lot)}${F.choice('lotId.fishing', 'Fishing (optional)', lot, REF.fishingTypes)}${F.text('lotId.unloading.port', 'Unloading place (optional)', lot)}`, false, '<span class="opt-tag">optional</span>')}
     ${sec('qty', 'Quantity', `${F.choice('lotId.quantity.unitType', 'Type of unit', lot, REF.unitTypes)}<div class="grid2">${F.num('lotId.quantity.perUnit', 'Invoiced weight/unit (kg)', lot)}${F.num('lotId.quantity.units', 'Number of units', lot)}</div>
       <div class="f"><span>Blocks per unit</span><div class="seg wnseg">${[1, 2, 3, 4].map((n) => `<button type="button" class="${(num(lot.lotId.quantity.blocksPerUnit) || 1) === n ? 'on' : ''}" data-act="setv" data-path="lotId.quantity.blocksPerUnit" data-val="${n}">${n}</button>`).join('')}</div></div>
-      <div class="total">Total quantity <span data-calc="qtot">–</span></div><div class="total">Inspection standard (IW) <span data-calc="qblk">–</span></div>`, true, '<span data-calc="x-qty"></span>')}
+      <div class="total">Total quantity <span data-calc="qtot">–</span></div><div class="total">Inspection standard (IW) <span data-calc="qblk">–</span></div>`, false, '<span data-calc="x-qty"></span>')}
     <div class="pad"><button class="btn block" data-act="tab" data-k="assessment">Next: fish assessment</button></div>`;
     }
     return `<div class="pad" style="background:#d9d9d9;padding-top:6px;padding-bottom:6px"><div class="grid2">${F.text('lotNumber', 'Lot number', lot, { req: 1 })}${F.date('productionDate', 'Production date', lot)}</div></div>
@@ -729,7 +729,7 @@ QCS.status = {
     const pcts = A.sizes.map((s) => `<label class="f"><span>${s} (%)</span><input inputmode="decimal" data-type="num" data-bind="allocation.pct.${s}" value="${esc(A.pct[s] ?? '')}" ${canAlloc ? '' : 'disabled'}></label>`).join('');
     const bar = A.sizes.length ? `<div style="display:flex;height:26px;border-radius:4px;overflow:hidden;margin:6px 0" data-calc="szbar"></div>` : '';
     return `${!FEATURES.allocation ? '' : sec('sz', 'Size allocation', `<div class="chips">${chips}</div>${A.sizes.length ? `<div class="grid3" style="margin-top:10px">${pcts}</div>${bar}<p class="small" data-calc="sztot"></p>` : '<p class="hint">Select the size categories allocated to this lot.</p>'}`)}
-    ${sec('ls', 'Lot status', `${F.status('allocation.status', lot)}${F.area('allocation.conditions', 'Conditions, if any', lot)}${F.area('allocation.factoryComments', 'Comments for factory', lot)}<div class="grid2" style="align-items:end">${F.select('allocation.grading', 'Grading', lot, REF.grading)}${F.text('allocation.alphaCode', 'Producer alpha code', lot)}</div>`)}
+    ${sec('ls', 'Lot status', `${F.status('allocation.status', lot)}${F.area('allocation.conditions', 'Conditions, if any', lot)}${F.area('allocation.factoryComments', 'Comments for factory', lot)}${(() => { const gv = A.grading || ''; const other = gv && !REF.grading.includes(gv); return `<div class="f"><span>Grading</span><div class="chips choice">${REF.grading.map((x) => `<button type="button" class="chip ${x === gv ? 'on' : ''}" data-act="setv" data-path="allocation.grading" data-val="${esc(x)}">${esc(x)}</button>`).join('')}</div><input class="${other ? 'on' : ''}" data-bind="allocation.grading" value="${other ? esc(gv) : ''}" placeholder="Other grading…" autocomplete="off" style="margin-top:6px"></div>`; })()}`)}
     ${sec('nc', 'Non-conformances', `<div class="row"><b style="color:var(--blue)" class="sp">Non-conformance?</b>${F.seg('allocation.nc', lot, [['yes', 'Yes'], ['no', 'No']], { colors: { yes: '#E11D48', no: '#16A34A' } })}</div>${A.nc === 'yes' ? `<div class="f"><span>Category (several possible)</span><div class="chips ncchips">${NC_CATS.map((c) => { const on = (A.ncCats || []).includes(c); return `<button type="button" class="chip ${on ? 'on' : ''}" ${on ? 'style="background:#E11D48;border-color:#E11D48;color:#fff"' : ''} data-act="ncCat" data-c="${esc(c)}">${esc(c)}</button>`; }).join('')}</div></div>${F.check('allocation.bypassFifo', 'By-pass FIFO', lot)}${F.area('allocation.ncDesc', 'Description of out-of-specification defects encountered', lot)}${F.area('allocation.approval', 'Explanation of the lot approval', lot)}` : ''}`)}
     ${sec('sig', 'Inspector signature', sigBlock(lot))}
     <div class="pad"><button class="btn block" data-act="go" data-to="lotreport-${lot.id}">View lot report</button></div>`;
@@ -763,7 +763,7 @@ QCS.status = {
       A.sizes.forEach((x, i) => (A.pct[x] = i === 0 ? Math.round((100 - each * (n - 1)) * 10) / 10 : each));
       App.dirty(); App.rerender();
     },
-    setv: (el) => { const lot = App.view.rec; EditActions.setv(el); lot.status = lot.allocation.status || 'in_progress'; App.dirty(); if (el.dataset.path === 'allocation.status' || el.dataset.path === 'allocation.nc') App.rerender(); },
+    setv: (el) => { const lot = App.view.rec; EditActions.setv(el); lot.status = lot.allocation.status || 'in_progress'; App.dirty(); if (el.dataset.path === 'allocation.status' || el.dataset.path === 'allocation.nc' || el.dataset.path === 'allocation.grading') App.rerender(); },
   },
 };
 

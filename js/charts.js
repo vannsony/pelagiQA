@@ -174,7 +174,12 @@ Charts.zone = function (fish, o = {}) {
     <div class="zt-leg"></div>
     <div class="zt-ctl" style="display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-top:6px">
       <div class="seg zt-mode" role="group" aria-label="Bars in" style="display:flex;border:1.5px solid #2567CF;border-radius:9px;overflow:hidden">${[['pc', 'Pcs'], ['wt', 'Weight %']].map(([k, l]) => `<button type="button" data-zm="${k}" style="border:0;padding:6px 10px;font:inherit;font-size:12px;font-weight:700;cursor:pointer">${l}</button>`).join('')}</div>
-      <div class="zt-steps" style="display:flex;gap:4px;align-items:center"><span class="small muted">Step</span>${ZSTEPS.map((n) => `<button type="button" data-zst="${n}" style="min-width:34px;border:1.5px solid #c9d6ee;border-radius:8px;padding:5px 6px;font:inherit;font-size:12px;font-weight:700;cursor:pointer">${n}</button>`).join('')}<span class="small muted">g</span></div>
+      <div class="zt-steps" style="flex:1 1 240px;display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:#3B4A63"><span>Step</span>
+        <div class="zstep" role="slider" tabindex="0" aria-label="Step (g)" aria-valuemin="1" aria-valuemax="100" style="position:relative;flex:1;height:44px;touch-action:none;cursor:pointer;outline:none">
+          <div style="position:absolute;left:14px;right:14px;top:0;bottom:0">
+            <i style="position:absolute;left:0;right:0;top:15px;height:4px;border-radius:2px;background:#D5DEEC"></i><i class="zs-fill" style="position:absolute;left:0;top:15px;height:4px;border-radius:2px;background:#2567CF;width:0"></i>
+            ${ZSTEPS.map((n, i) => `<span class="zs-dot" data-i="${i}" style="position:absolute;left:${i / (ZSTEPS.length - 1) * 100}%;top:17px;transform:translate(-50%,-50%);width:16px;height:16px;border-radius:50%;border:2.5px solid #2567CF;background:#fff;box-sizing:border-box;transition:all .12s"></span><b style="position:absolute;left:${i / (ZSTEPS.length - 1) * 100}%;top:30px;transform:translateX(-50%);font-size:10.5px;color:#6B7A93">${n}</b>`).join('')}
+          </div></div><b class="zsv" style="min-width:42px;text-align:right;color:#2567CF">${cfg.step} g</b></div>
       <input type="hidden" class="zs" value="${cfg.step}"></div>
     ${grades.length ? `<div class="zt-g">${grades.map((g) => `<button type="button" data-a="${g.a}" data-b="${g.b}">${esc(g.l)}<small>${g.a}–${g.b} g</small></button>`).join('')}<button type="button" data-all="1">All</button></div>` : ''}
   </div>`;
@@ -210,7 +215,9 @@ function zoneUpdate(z, src) {
   const ts = Math.max(step, Math.round(nice / step) * step), ticks = [];
   for (let t = Math.ceil(lo / ts) * ts; t <= hi; t += ts) ticks.push(t);
   z.querySelector('.zt-ax').innerHTML = ticks.map((t) => `<span style="left:${(t - lo) / (hi - lo) * 100}%">${t}</span>`).join('') + '<em>g</em>';
-  z.querySelectorAll('[data-zst]').forEach((e) => { const on = +e.dataset.zst === step; e.style.background = on ? '#2567CF' : '#fff'; e.style.color = on ? '#fff' : '#0F2A5C'; e.style.borderColor = on ? '#2567CF' : '#c9d6ee'; });
+  const si = ZSTEPS.indexOf(step); z.querySelectorAll('.zs-dot').forEach((d) => { const i = +d.dataset.i, cur = i === si; d.style.width = d.style.height = cur ? '28px' : '16px'; d.style.background = cur ? '#2567CF' : i < si ? '#2567CF' : '#fff'; d.style.boxShadow = cur ? '0 0 0 4px rgba(37,103,207,.2)' : 'none'; d.style.borderColor = cur ? '#fff' : '#2567CF'; if (cur) d.style.borderWidth = '3px'; else d.style.borderWidth = '2.5px'; });
+  const sf = z.querySelector('.zs-fill'); if (sf) sf.style.width = `${si / (ZSTEPS.length - 1) * 100}%`; const sx = z.querySelector('.zstep'); if (sx) sx.setAttribute('aria-valuenow', step);
+  z.querySelectorAll('.zt-steps b:not(.zsv)').forEach((t, i) => { t.style.color = i === si ? '#2567CF' : '#6B7A93'; t.style.fontWeight = i === si ? '800' : '600'; }); const zsv = z.querySelector('.zsv'); if (zsv) zsv.textContent = `${step} g`;
   z.querySelectorAll('[data-zm]').forEach((e) => { const on = e.dataset.zm === mode; e.style.background = on ? '#2567CF' : '#fff'; e.style.color = on ? '#fff' : '#2567CF'; });
   /* legend with counts in the zone */
   const inF = f.filter(([w]) => w >= a && w <= b);
@@ -221,9 +228,9 @@ function zoneUpdate(z, src) {
   const good = inF.filter((x) => x[1] === 'ok').length;
   z.querySelector('.zt-res').innerHTML = `<div class="zr-big"><b>${p.toFixed(0)}%</b><span>of fish between<br><b>${a} and ${b} g</b></span></div><div class="zr-sub"><span>${inF.length} / ${f.length} fish</span><span>good ${inF.length ? (good / inF.length * 100).toFixed(0) : '–'}%</span><span>avg ${inF.length ? (wz / inF.length).toFixed(0) : '–'} g</span><span>${wsum ? (wz / wsum * 100).toFixed(0) : '–'}% wt</span></div><div class="zr-sub"><span>◀ below ${(v.filter((x) => x < a).length / v.length * 100).toFixed(0)}%</span><span>above ${(v.filter((x) => x > b).length / v.length * 100).toFixed(0)}% ▶</span></div>`;
 }
-document.addEventListener('input', (e) => { const z = e.target.closest?.('.zt'); if (z && e.target.type === 'range') zoneUpdate(z, e.target); });
-document.addEventListener('click', (e) => { const z = e.target.closest?.('.zt'); if (!z) return; const st = e.target.closest('[data-zst]'), m = e.target.closest('[data-zm]');
-  if (st) { const zs = z.querySelector('.zs'); zs.value = st.dataset.zst; zoneUpdate(z, zs); } else if (m) { z.dataset.mode = m.dataset.zm; zoneUpdate(z); } });
+document.addEventListener('input', (e) => { const z = e.target.closest?.('.zt'); if (!z || e.target.type !== 'range') return; if (e.target.classList.contains('zsi')) { const zs = z.querySelector('.zs'); zs.value = ZSTEPS[+e.target.value] || 5; zoneUpdate(z, zs); } else zoneUpdate(z, e.target); });
+document.addEventListener('click', (e) => { const z = e.target.closest?.('.zt'); if (!z) return; const m = e.target.closest('[data-zm]');
+  if (m) { z.dataset.mode = m.dataset.zm; zoneUpdate(z); } });
 document.addEventListener('click', (e) => { const g = e.target.closest?.('.zt-g button'); if (!g) return; const z = g.closest('.zt'); z.querySelector('.za').value = g.dataset.a; z.querySelector('.zb2').value = g.dataset.b; zoneUpdate(z, g); });
 const zoneInitAll = (root = document) => root.querySelectorAll('.zt').forEach((z) => zoneUpdate(z));
 /* ---------- radar of the visual assessment scores (1–5) ---------- */
@@ -245,3 +252,14 @@ Charts.radar = function (items, o = {}) {
   });
   return `<svg class="radar" viewBox="-46 0 ${W + 92} ${H}" style="width:100%;max-width:460px;display:block;margin:0 auto" role="img" aria-label="Visual assessment radar">${svg}</svg>`;
 };
+
+/* step cursor: glide along the track, it snaps to the preset steps (round stops) */
+(() => {
+  let drag = null;
+  const pick = (el, x) => { const r = el.firstElementChild.getBoundingClientRect(), i = Math.round(Math.max(0, Math.min(1, (x - r.left) / r.width)) * (ZSTEPS.length - 1)), z = el.closest('.zt'), zs = z.querySelector('.zs'); if (+zs.value !== ZSTEPS[i]) { zs.value = ZSTEPS[i]; zoneUpdate(z, zs); } };
+  document.addEventListener('pointerdown', (e) => { const el = e.target.closest?.('.zstep'); if (!el) return; e.preventDefault(); drag = el; try { el.setPointerCapture(e.pointerId); } catch {} pick(el, e.clientX); });
+  document.addEventListener('pointermove', (e) => { if (drag) pick(drag, e.clientX); });
+  document.addEventListener('pointerup', () => { drag = null; });
+  document.addEventListener('pointercancel', () => { drag = null; });
+  document.addEventListener('keydown', (e) => { const el = e.target.closest?.('.zstep'); if (!el || !/Arrow(Left|Right)/.test(e.key)) return; e.preventDefault(); const z = el.closest('.zt'), zs = z.querySelector('.zs'); const i = Math.max(0, Math.min(ZSTEPS.length - 1, ZSTEPS.indexOf(+zs.value) + (e.key === 'ArrowRight' ? 1 : -1))); zs.value = ZSTEPS[i]; zoneUpdate(z, zs); });
+})();
