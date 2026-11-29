@@ -196,3 +196,15 @@ V#.## = major . build (+0.01 per delivered build). History: V1.00–V1.05 (Justi
 - Lot decision bar now stays fixed at the bottom while scrolling the lot report (attached to the page, inline styles).
 - Non-conformance: Yes = red, No = green.
 - Signature: smooth continuous drawing with the finger; the page no longer scrolls while signing (touch-action none, touchmove blocked, coalesced points); inline styles.
+
+## v4.16
+- Lot info: number of units, inspection temperature and net weights are one-time inputs (no history buttons).
+- New discrepancy Small (XS): fish below the lot's weight range, rejection value 0, small-fish icon.
+- Section order: Lot, Inspection, BR, Visual assessment.
+- Signature seals the decision: any change of decision or QC data makes it outdated (new signature needed, history on the report); the JSON send window opens when the signature is completed.
+- Non-conformance: multi-select categories (Cold chain, Fish quality, Fish weight, Fish length, Mixed species of interest, Parasitism…); By-pass FIFO only when Non-conformance = Yes.
+- Inspection: fish to weigh = Skip / 10 / 30 / 50 / 100 / All (still adjustable with ⚖); block camera with flash (torch) toggle and Skip; weights per criterion can be skipped; fresh frozen-sample drip test removed.
+- Comments: camera and gallery buttons fixed in the pop-up.
+- Lot report: decision block inline (not fixed), lot menu bar at the bottom, "Quality performance" bar (good / usable / unusable discrepancies), Pareto by share % (weight, else pieces) with red frame above border value, radar for the visual assessment, every picture of the lot with a caption (fat content photo labelled).
+- Size distribution: Pcs / Weight % toggle, step presets 1, 5, 10, 25, 50, 100 g.
+- PDF updated with the same visuals.
