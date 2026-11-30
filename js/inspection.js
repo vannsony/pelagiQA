@@ -1,7 +1,7 @@
 /* DENIS QA — Inspection (fresh or defrost): defect count + weight distribution in one pass */
 'use strict';
 
-const INSP_ORDER = ['hd', 'bb', 'lbb', 'soft', 'ox', 'ld', 'xs', 'mash', 'brk', 'fb', 'oc', 'gc', 'fwg', 'tails', 't1'];
+const INSP_ORDER = ['ld', 'xs', 'lbb', 'bb', 'hd', 'soft', 'ox', 'mash', 'brk', 'fb', 'oc', 'gc', 'fwg', 'tails', 't1']; /* tiles start bottom-right with OK, then LD, XS, LBB, BB… leftwards and upwards */
 function inspCats(lot, type) {
   const keys = new Set(['hd', ...qcDefectKeys(lot), 'ox', 'xs', ...(type === 'defrost' ? ['fb'] : [])]);
   return INSP_ORDER.filter((k) => keys.has(k)).map((k) => REF.defects.find((d) => d.k === k));
@@ -50,10 +50,14 @@ QCS.inspection = {
     const rows = I.map((ins, i) => [ins, inspStats(lot, ins), i]);
     const K = App.specs.kpi;
     return `<div class="pad"><div class="list">${rows.map(([ins, x, i]) => { const t = num(ins.temp), gr = x.good === null ? null : ragHi(x.good, { std: 100 - K.qcDefects.std, border: 100 - K.qcDefects.border }); return `<button class="lotrow irow" data-act="iopen" data-i="${i}"><span class="lr-main"><b>#${i + 1} ${ins.type === 'defrost' ? 'Defrost' : 'Fresh'} ${ins.phase === 'done' ? '' : `<span class="schip s-in_progress">${{ count: 'Counting', photo: 'Photos', weights: 'Weights', final: 'Defrosted wt' }[ins.phase]}</span>`}</b><small>${fdt(ins.start)} · ${x.all} fish · ${weighedN(ins)} weighed${t !== null ? ` · ${fmt(t, 1)} °C` : ''}${ds(x)}</small></span>${(() => { const c = inspCalc(lot, ins), g = c.usable === null ? '' : c.usable >= 95 ? 'g' : c.usable >= 90 ? 'a' : 'r'; return `<span class="tchip r-${g}"><small>Usable</small>${pct(c.usable, 0)}</span><span class="tchip r-${c.preReject ? 'r' : g}"><small>${c.preReject ? 'Pre-rej.' : 'Recov.'}</small>${pct(c.recovery, 0)}</span>`; })()}</button>`; }).join('') || '<p class="muted">No inspection yet.</p>'}</div>
-    <p class="hint">Tap + to start. Each fish: species on the left, good or defect below, weight on the keypad. After ${App.specs.inspWeighN || 30} weighed fish: counting only.</p></div>`;
+    <p class="hint">Tap + to start. Each fish: species on the left, good or defect below, weight on the keypad. After ${App.specs.inspWeighN || 30} weighed fish: counting only.</p></div>${I.length ? nextSecBtn('inspection') : ''}`;
     function ds(x) { const a = avg(x.wT); return a === null ? '' : ` · avg ${fmt(a, 0)} g`; }
   },
   after(lot, v) {
+    inspCss();
+    const insC = v.st.edit !== undefined ? lot.inspections?.[v.st.edit] : null;
+    if (Voice.on && !(insC && insC.phase === 'count' && (!isCounting(insC) || v.st.sp === 2))) Voice.stop(false);
+    if (v.st.pulse) { const pe = $(v.st.pulse); v.st.pulse = null; if (pe?.animate) pe.animate([{ transform: 'scale(1)' }, { transform: 'scale(.9)' }, { transform: 'scale(1.05)' }, { transform: 'scale(1)' }], { duration: 260, easing: 'ease-out' }); }
     const st = v.st; const inp = $('#iwt');
     if (inp) {
       inp.addEventListener('input', () => { st.buf = inp.value.replace(',', '.'); });
@@ -86,14 +90,16 @@ QCS.inspection = {
       const lot = App.view.rec, st = App.view.st, ins = lot.inspections[st.edit], k = el.dataset.k;
       if (st.sp !== 0) { st.sp = 0; }
       st.cat = k;
-      if (isCounting(ins)) { ins.fish.push({ s: 0, c: k }); bump(el); App.dirty(); App.rerender(); return; }
-      if (st.buf && num(st.buf) !== null) { recordFish(lot, ins, st); return; }
-      App.rerender();
+      bump(el); App.rerender();
     },
+    /* count only: the big Next adds one fish of the selected criterion, Remove takes the last one away */
+    icnext: (el) => { const st = App.view.st, ins = App.view.rec.inspections[st.edit]; if (!st.cat) return toast('Tap good or the defect first'); ins.fish.push({ s: 0, c: st.cat }); bump(); st.pulse = '.cbig'; App.dirty(); App.rerender(); },
+    icdel: (el) => { const st = App.view.st, ins = App.view.rec.inspections[st.edit]; for (let i = ins.fish.length - 1; i >= 0; i--) if (ins.fish[i].s === 0 && ins.fish[i].c === st.cat && ins.fish[i].w == null) { ins.fish.splice(i, 1); bump(); st.pulse = '.cdel'; App.dirty(); App.rerender(); return; } toast('Nothing to remove for this criterion'); },
+    ivoice: () => Voice.toggle(),
     idec: (el) => { const ins = App.view.rec.inspections[App.view.st.edit], k = el.dataset.k; for (let i = ins.fish.length - 1; i >= 0; i--) if (ins.fish[i].s === 0 && ins.fish[i].c === k) { ins.fish.splice(i, 1); break; } App.dirty(); App.rerender(); },
     key: (el, ev, fromInput) => {
       const lot = App.view.rec, st = App.view.st, ins = lot.inspections[st.edit], k = el.dataset.k;
-      if (k === 'enter') { recordFish(lot, ins, st, fromInput); return; }
+      if (k === 'enter') { st.pulse = '.keypad .enter'; recordFish(lot, ins, st, fromInput); return; }
       st.buf = k === 'del' ? (st.buf || '').slice(0, -1) : ((st.buf || '') + k).replace(/^0+(?=\d)/, '').slice(0, 5);
       const i = $('#iwt'); if (i) i.value = st.buf;
     },
@@ -119,7 +125,53 @@ QCS.inspection = {
     idel: async () => { const lot = App.view.rec, st = App.view.st; if (!(await confirmBox('Delete this inspection and all its fish?', 'Delete', true))) return; lot.inspections.splice(st.edit, 1); delete st.edit; App.dirty(); App.rerender(); },
   },
 };
-function bump(el) { if (navigator.vibrate) try { navigator.vibrate(15); } catch {} }
+function bump(el) { if (navigator.vibrate) try { navigator.vibrate(15); } catch {} if (el?.animate) el.animate([{ transform: 'scale(1)' }, { transform: 'scale(.9)' }, { transform: 'scale(1.06)' }, { transform: 'scale(1)' }], { duration: 260, easing: 'ease-out' }); }
+const INSP_CSS = `.insp.count .kp2 .keypad button{transition:transform .08s}.insp.count .kp2 .keypad button:active{transform:scale(.92)}
+.insp.count .kp2 .keypad .enter{box-shadow:0 4px 0 #0B7A3B;transform:translateY(-2px)}.insp.count .kp2 .keypad .enter:active{box-shadow:0 1px 0 #0B7A3B;transform:translateY(1px) scale(.96)}
+.cbig{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border:0;border-radius:14px;background:#12A150;color:#fff;font:inherit;font-weight:800;font-size:22px;box-shadow:0 5px 0 #0B7A3B;cursor:pointer;transition:transform .08s,box-shadow .08s;min-height:96px}
+.cbig small{font-size:13px;font-weight:600;opacity:.9}.cbig:active{transform:translateY(3px) scale(.97);box-shadow:0 1px 0 #0B7A3B}
+.cdel{border:1.5px solid #E1E7F0;border-radius:12px;background:#fff;color:#BE123C;font:inherit;font-weight:700;font-size:15px;min-height:48px;cursor:pointer}.cdel:active{transform:scale(.96)}.cdel[disabled]{opacity:.4}
+.vmic{border:0;border-radius:50%;width:38px;height:38px;flex:none;background:#E6EDF8;color:#2567CF;display:flex;align-items:center;justify-content:center;cursor:pointer;margin-left:6px}.vmic.on{background:#E11D48;color:#fff;animation:vpulse 1.2s infinite}
+.insp.count .dval{display:flex!important;align-items:center;gap:8px!important}
+.insp.count .dval .dv-l{flex:1 1 auto!important;min-width:0!important}.insp.count .dval .dv-l b{font-size:17px!important;line-height:1.2!important;white-space:normal!important;overflow:hidden;display:-webkit-box!important;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.insp.count .dval input{flex:0 0 104px!important;width:104px!important;height:50px!important;padding:2px 6px!important;text-align:right!important}
+.insp.count .dval .unit{display:block!important;flex:none;font-size:20px!important;font-weight:800;color:#2567CF!important;margin-left:-2px}
+.insp.count .dval .vmic{margin-left:2px;width:44px;height:44px}
+@keyframes vpulse{0%{box-shadow:0 0 0 0 rgba(225,29,72,.5)}100%{box-shadow:0 0 0 12px rgba(225,29,72,0)}}`;
+const inspWeighedCat = (ins, c) => (ins.fish || []).filter((f) => f.s === 0 && f.c === c && f.w != null).length;
+/* voice input of the weights: say the grams, the fish is recorded with the selected criterion and the next one starts */
+const Voice = {
+  on: false, rec: null,
+  ok: () => !!(window.SpeechRecognition || window.webkitSpeechRecognition),
+  toggle() { this.on ? this.stop() : this.start(); },
+  start() {
+    if (!this.ok()) return alertBox('Voice input', 'Voice dictation is not available in this browser. Use Chrome on Android or Safari on iPhone, and allow the microphone.');
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition, r = new SR();
+    r.lang = App.specs?.voiceLang || navigator.language || 'en-US'; r.continuous = true; r.interimResults = false; r.maxAlternatives = 1;
+    r.onresult = (e) => { for (let i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal) this.handle(e.results[i][0].transcript); };
+    r.onerror = (e) => { if (/not-allowed|service-not-allowed|audio-capture/.test(e.error)) { this.on = false; toast('Microphone not available'); App.rerender(); } };
+    r.onend = () => { if (this.on && this.rec === r) { try { r.start(); } catch {} } };
+    this.rec = r; this.on = true;
+    try { r.start(); toast('Say each weight in grams, e.g. "72". Say "delete" to undo.'); } catch {}
+    App.rerender();
+  },
+  stop(re = true) { this.on = false; const r = this.rec; this.rec = null; try { r?.stop(); } catch {} if (re && App.view) App.rerender(); },
+  handle(t) {
+    const v = App.view, st = v?.st, lot = v?.rec, ins = lot?.inspections?.[st?.edit];
+    if (!ins || ins.phase !== 'count' || (isCounting(ins) && st.sp !== 2)) { this.stop(); return; }
+    const txt = t.toLowerCase().replace(/(\d),(\d)/g, '$1.$2');
+    if (/\b(delete|remove|undo|cancel|effacer|supprimer|annuler|hapus|borrar)\b/.test(txt)) {
+      for (let i = ins.fish.length - 1; i >= 0; i--) if (ins.fish[i].w != null) { const f = ins.fish.splice(i, 1)[0]; toast(`Removed ${f.w} g`); App.dirty(); App.rerender(); return; }
+      return;
+    }
+    const nums = txt.match(/\d+(?:\.\d+)?/g) || [];
+    if (!nums.length) { toast(`Heard "${t}" — say a weight in grams`); return; }
+    nums.forEach((n) => { if (ins.phase === 'count' && (!isCounting(ins) || st.sp === 2)) { st.buf = n; st.pulse = '.keypad .enter'; recordFish(lot, ins, st); } });
+    if (isCounting(ins) && st.sp !== 2) { toast('Weighing done — voice input off'); this.stop(); }
+  },
+};
+window.addEventListener('hashchange', () => { if (Voice.on) Voice.stop(false); });
+function inspCss() { if (!document.getElementById('insp-css')) { const e = document.createElement('style'); e.id = 'insp-css'; e.textContent = INSP_CSS; document.head.appendChild(e); } }
 function recordFish(lot, ins, st, fromInput) {
   const counting = isCounting(ins) && st.sp !== 2;
   if (counting) { toast('Count only now — tap good or a defect'); return; }
@@ -177,14 +229,15 @@ function countView(lot, ins, st) {
   const strip = '';
   let right;
   if (!counting || sp === 2) right = keypad({ enter: 'Next ›' });
-  else if (sp === 0) right = `<div class="cntpanel"><b>Count only</b><span>Tap good or the defect below for each fish.</span><button class="btn light" data-act="imore">Weigh 10 more</button></div>`;
+  else if (sp === 0) { const cn = st.cat ? (x.cnt[st.cat] || 0) - inspWeighedCat(ins, st.cat) : 0; right = `<div class="cntpanel" style="display:flex;flex-direction:column;gap:8px;justify-content:flex-end;height:100%"><button class="btn light" style="min-height:40px" data-act="imore">Weigh 10 more</button><button type="button" class="cdel" data-act="icdel" ${st.cat && cn > 0 ? '' : 'disabled'}>⌫ Remove input${st.cat ? ' · ' + esc(SHORT[st.cat] || 'OK') : ''}</button><button type="button" class="cbig" style="flex:1 1 auto;min-height:120px" data-act="icnext" ${st.cat ? '' : 'disabled'}>Next ›<small>+1 ${esc(st.cat ? catLabel(st.cat) : 'select a criterion')}</small></button></div>`; }
   else right = `<div class="cntpanel"><b>${esc(spName(lot, sp))}</b><div class="row" style="gap:8px"><button class="btn light" style="flex:1;font-size:22px" data-act="iminus">−1</button><button class="btn" style="flex:2;font-size:22px" data-act="iplus">+1</button></div><span>${x.sp[sp]} counted</span></div>`;
   const tiles = [{ k: 'ok', l: 'Good fish' }, ...cats];
   /* criteria tiles: colour = rejection value (green for good, pale amber → deep red at 100 %) */
   const sev = (rej, k) => (k === 'ok' ? 'ok' : rej < 15 ? 'y' : rej < 60 ? 'o' : 'r');
-  const bubbles = `<div class="ctiles">${tiles.map((d) => { const rej = d.k === 'ok' ? 0 : critSpec(d.k).rej; return `<div class="ct s-${sev(rej, d.k)} ${st.cat === d.k ? (sp === 0 ? 'sel' : 'sel dim') : ''}"><button type="button" class="ct-b" aria-pressed="${st.cat === d.k}" aria-label="${esc(d.l)}" title="${esc(d.l)} · rejection ${fmt(rej, 0)}%" data-act="icat" data-k="${d.k}"><span class="ct-top"><b>${d.k === 'ok' ? 'OK' : SHORT[d.k] || ''}</b><em>${x.cnt[d.k] || 0}</em></span><img src="assets/icons/c-${d.k}.png" alt=""></button>${x.cnt[d.k] ? `<button type="button" class="ct-m" data-act="idec" data-k="${d.k}" aria-label="Remove one ${esc(d.l)}">−</button>` : ''}</div>`; }).join('')}</div>`;
+  const cols = 5, rows = Math.ceil(tiles.length / cols), place = (j) => `grid-row:${rows - Math.floor(j / cols)};grid-column:${cols - (j % cols)}`;
+  const bubbles = `<div class="ctiles">${tiles.map((d, j) => { const rej = d.k === 'ok' ? 0 : critSpec(d.k).rej; return `<div class="ct s-${sev(rej, d.k)} ${st.cat === d.k ? (sp === 0 ? 'sel' : 'sel dim') : ''}" style="${place(j)}"><button type="button" class="ct-b" aria-pressed="${st.cat === d.k}" aria-label="${esc(d.l)}" title="${esc(d.l)} · rejection ${fmt(rej, 0)}%" data-act="icat" data-k="${d.k}"><span class="ct-top"><b>${d.k === 'ok' ? 'OK' : SHORT[d.k] || ''}</b><em>${x.cnt[d.k] || 0}</em></span><img src="assets/icons/c-${d.k}.png" alt=""></button></div>`; }).join('')}</div>`;
   return `<div class="insp count">${inspHead(ins, i, `<span class="ih-n"><b>${x.all}</b> fish</span><button type="button" class="ih-w ${counting ? 'done' : ''}" data-act="iwn">⚖ ${ins.weighN === 0 ? 'skip' : ins.weighN >= 9999 ? `${wn}/all` : `${wn}/${ins.weighN}`}</button>`)}${strip}
-    <div class="dval"><span class="dv-l"><small>${counting && sp !== 2 ? 'Counting' : 'Weight'}</small><b>${label}</b></span><input id="iwt" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="${counting && sp !== 2 ? '—' : '0'}" value="${esc(st.buf || '')}" ${counting && sp !== 2 ? 'disabled' : ''} aria-label="Weight"><span class="unit">g</span></div>
+    <div class="dval"><span class="dv-l"><small>${counting && sp !== 2 ? 'Counting' : 'Weight'}</small><b>${label}</b></span><input id="iwt" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="${counting && sp !== 2 ? '—' : '0'}" value="${esc(st.buf || '')}" ${counting && sp !== 2 ? 'disabled' : ''} aria-label="Weight"><span class="unit">g</span>${!counting || sp === 2 ? `<button type="button" class="vmic ${Voice.on ? 'on' : ''}" data-act="ivoice" aria-label="${Voice.on ? 'Stop voice input' : 'Dictate the weights'}" title="Dictate the weights (say the grams, the fish is recorded)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>` : ''}</div>
     <div class="kp2"><div class="side">${side}</div>${right}</div>
     ${bubbles}
     <div class="ifin"><button class="btn block" data-act="iphase" data-p="photo">Finish count ✓</button></div></div>`;
@@ -247,7 +300,7 @@ function inspAnalysis(lot, ins, compact) {
 }
 function analysisView(lot, ins, st) {
   return `${inspHead(ins, st.edit)}<div class="pad">${inspAnalysis(lot, ins)}
-    <div class="chips iacts"><button class="chip" data-act="iphase" data-p="count">Continue counting</button><button class="chip" data-act="iphase" data-p="photo" data-auto="0">Photos</button><button class="chip" data-act="iphase" data-p="weights">Weights (kg)</button>${ins.type === 'defrost' ? '<button class="chip" data-act="iphase" data-p="final">Defrosted weight</button>' : ''}<button class="chip danger-t" data-act="idel">Delete</button></div></div>`;
+    <div class="chips iacts"><button class="chip" data-act="iphase" data-p="count">Continue counting</button><button class="chip" data-act="iphase" data-p="photo" data-auto="0">Photos</button><button class="chip" data-act="iphase" data-p="weights">Weights (kg)</button>${ins.type === 'defrost' ? '<button class="chip" data-act="iphase" data-p="final">Defrosted weight</button>' : ''}<button class="chip danger-t" data-act="idel">Delete</button></div></div><div class="pad" style="padding-top:0"><button class="btn light block" data-act="iback">◀ All inspections</button></div>${nextSecBtn('inspection')}`;
 }
 
 /* ---------- guided camera for the block photo ----------

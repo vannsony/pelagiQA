@@ -45,6 +45,11 @@ const LOT_SECTIONS = [
   { k: 'freezing', l: 'Freezing', title: 'Freezing', ic: 'nav-freezing', svg: 'snow', perm: 'newLot', f: 'freezing' },
   { k: 'thawing', l: 'Defrost', title: 'Defrost', ic: 'nav-thawing', svg: 'thermo', perm: 'thawing', f: 'legacyQC' },
 ].filter((s) => !s.f || FEATURES[s.f]);
+/* next section in the order of the bottom bar: Lot → Inspection → BR → Visual → lot report */
+function nextSecBtn(cur) {
+  const i = LOT_SECTIONS.findIndex((s) => s.k === cur), nx = LOT_SECTIONS[i + 1];
+  return `<div class="pad"><button class="btn block" ${nx ? `data-act="tab" data-k="${nx.k}">Next: ${esc(nx.title)} ›` : `data-act="go" data-to="lotreport-${App.view?.rec?.id || ''}">Next: lot report & decision ›`}</button></div>`;
+}
 function newLot() {
   return {
     id: uid(), lotNumber: '', productionDate: today(), status: 'in_progress', created: new Date().toISOString(), createdBy: App.user.id, createdByName: fullName(App.user),
@@ -225,7 +230,7 @@ QCS.lotid = {
     ${sec('qty', 'Quantity', `${F.choice('lotId.quantity.unitType', 'Type of unit', lot, REF.unitTypes)}<div class="grid2">${F.num('lotId.quantity.perUnit', 'Invoiced weight/unit (kg)', lot)}${F.num('lotId.quantity.units', 'Number of units', lot)}</div>
       <div class="f"><span>Blocks per unit</span><div class="seg wnseg">${[1, 2, 3, 4].map((n) => `<button type="button" class="${(num(lot.lotId.quantity.blocksPerUnit) || 1) === n ? 'on' : ''}" data-act="setv" data-path="lotId.quantity.blocksPerUnit" data-val="${n}">${n}</button>`).join('')}</div></div>
       <div class="total">Total quantity <span data-calc="qtot">–</span></div><div class="total">Inspection standard (IW) <span data-calc="qblk">–</span></div>`, false, '<span data-calc="x-qty"></span>')}
-    <div class="pad"><button class="btn block" data-act="tab" data-k="assessment">Next: fish assessment</button></div>`;
+    ${nextSecBtn('lotid')}`;
     }
     return `<div class="pad" style="background:#d9d9d9;padding-top:6px;padding-bottom:6px"><div class="grid2">${F.text('lotNumber', 'Lot number', lot, { req: 1 })}${F.date('productionDate', 'Production date', lot)}</div></div>
     ${sec('gen', 'Lot', `<div class="grid2">${F.text('lotId.producer', 'Producer', lot)}${F.select('lotId.fishType', 'Fish type', lot, REF.fishTypes)}${F.select('lotId.productType', 'Product type (sets the defects list)', lot, REF.productTypes, { cls: 'span2' })}</div>`)}
@@ -237,7 +242,7 @@ QCS.lotid = {
     ${sec('tr', 'Transportation', transports, false, '<span data-calc="x-tr"></span>')}
     ${sec('qty', 'Quantity', `<div class="grid2">${F.select('lotId.quantity.unitType', 'Type of unit', lot, REF.unitTypes)}${F.num('lotId.quantity.perUnit', 'Invoiced weight/unit (kg)', lot)}${F.num('lotId.quantity.units', 'Total of unit', lot)}<div class="f"><span>&nbsp;</span><div class="total">Total quantity <span data-calc="qtot">–</span></div></div></div>`, false, '<span data-calc="x-qty"></span>')}
     ${sec('chain', 'Time–temperature chain', `<div data-calc="chain"></div>`, false, '<span data-calc="x-chain"></span>')}
-    <div class="pad"><button class="btn block" data-act="tab" data-k="assessment">Next: fish assessment</button></div>`;
+    ${nextSecBtn('lotid')}`;
   },
   calc(lot) {
     const L = lot.lotId, q = L.quantity, qkg = (num(q.perUnit) || 0) * (num(q.units) || 0);
@@ -299,6 +304,15 @@ const lotQtyKg = (lot) => { const q = lot.lotId?.quantity || {}; const k = (num(
 /* ----- Fish assessment ----- */
 const SCORE_ITEMS = [['texture', 'Meat texture'], ['freshness', 'Freshness'], ['scales', 'Scales'], ['bellyThick', 'Belly thickness'], ['bellyStrength', 'Belly strength'], ['fat', 'Fat content']];
 const FEED_COL = { S: '#16A34A', M: '#EAB308', L: '#F97316', XL: '#E11D48' };
+/* how to lay out the visual assessment photo: butterfly cuts on the left, section cuts on the right */
+const VA_SKETCH = (() => {
+  const B = '#2567CF';
+  const bf = (x, y, s) => `<g transform="translate(${x} ${y}) scale(${s})" fill="none" stroke="${B}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18 L16 28 L4 38 M16 28 C34 18 70 12 120 12 L150 14 C166 18 172 26 174 30 C170 36 158 42 140 42 L60 44 C38 42 24 36 16 28"/><path d="M44 20 L118 -8 L118 20" /><path d="M24 28 L118 26 M60 32 L118 32" stroke-dasharray="4 4"/><path d="M118 14 L118 42" stroke-dasharray="3 3"/><circle cx="150" cy="27" r="2.5" fill="${B}"/><path d="M136 20 C140 26 140 32 136 38"/></g>`;
+  const sc = (x, y, s) => `<g transform="translate(${x} ${y}) scale(${s})" fill="none" stroke="${B}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8 L18 22 L2 36 M18 22 L40 18 L40 28 L18 22"/><path d="M40 16 L40 30" stroke-dasharray="3 3"/>${[0, 1, 2].map((i) => `<ellipse cx="${60 + i * 30}" cy="22" rx="${10 + i}" ry="${14 + i}"/><ellipse cx="${58 + i * 30}" cy="28" rx="${5 + i}" ry="${6 + i}"/>`).join('')}<path d="M134 8 L134 36 M134 8 L150 8 C164 12 172 18 176 22 C172 28 164 34 150 36 L134 36" /><path d="M142 14 C146 20 146 26 142 32"/><circle cx="160" cy="21" r="2.5" fill="${B}"/></g>`;
+  return `<svg viewBox="0 0 400 146" role="img" aria-label="Butterfly cuts on the left, section cuts on the right" style="width:100%;max-width:440px;display:block;margin:4px auto;background:#F4F7FC;border:1.5px dashed #9fb3d6;border-radius:12px">
+    ${bf(8, 22, 1)}${bf(18, 74, 0.86)}<line x1="196" y1="10" x2="196" y2="128" stroke="#9fb3d6" stroke-dasharray="4 4"/>${sc(206, 8, 1)}${sc(212, 48, 0.92)}${sc(216, 86, 0.88)}
+    <text x="98" y="139" font-size="11" font-weight="700" text-anchor="middle" fill="${B}">BUTTERFLY CUT</text><text x="300" y="139" font-size="11" font-weight="700" text-anchor="middle" fill="${B}">SECTION CUT</text></svg>`;
+})();
 QCS.assessment = {
   render(lot) {
     const A = lot.assessment;
@@ -307,11 +321,12 @@ QCS.assessment = {
     const FEED_L = { S: 'Small', M: 'Medium', L: 'Large', XL: 'Extra large' };
     const counters = ['S', 'M', 'L', 'XL'].map((k) => `<div class="feedrow"><span class="tag" style="background:${FEED_COL[k]};color:${k === 'M' ? '#222' : '#fff'}">${k}</span><span class="fl">${FEED_L[k]}<small>${feedTot ? pct((A.feed[k] || 0) / feedTot * 100, 0) : ''}</small></span><button type="button" class="m" data-act="inc" data-path="assessment.feed.${k}" data-d="-1" aria-label="Minus ${k}">−</button><output>${A.feed[k] || 0}</output><button type="button" class="p" data-act="inc" data-path="assessment.feed.${k}" data-d="1" aria-label="Plus ${k}">+</button></div>`).join('');
     const nature = ['Vegetal & Animal', 'Animal', 'Vegetal', 'No feed'].map((n) => `<button type="button" class="chip ${A.feedNature === n ? 'on' : ''}" data-act="setv" data-path="assessment.feedNature" data-val="${n}">${n}</button>`).join('');
-    return `${sec('vis', 'Visual aspects', `<div style="margin:-10px -14px 0">${scores}</div><p class="small" style="margin:8px 0">Average score: <b data-calc="avgScore">–</b></p><div class="row">${F.num('assessment.fatPct', 'Fat content (%)', lot, { cls: 'sp' })}${F.photo('assessment.fatPhoto', lot, 'Fat content photo')}</div>`)}
-    ${sec('feed', 'Feed characteristics', `<div class="center">${Charts.donut(['S', 'M', 'L', 'XL'].map((k) => ({ v: A.feed[k] || 0, c: FEED_COL[k] })), feedTot ? String(feedTot) : '0', 130)}</div><div class="feedrows">${counters}</div>`)}
+    return `${sec('vis', 'Visual aspects', `<div style="margin:-10px -14px 0">${scores}</div><p class="small" style="margin:8px 0">Average score: <b data-calc="avgScore">–</b></p>${F.num('assessment.fatPct', 'Fat content (%)', lot)}
+      <div class="f" style="margin-top:10px"><span>Visual assessment photo</span>${VA_SKETCH}<p class="hint" style="margin:4px 0 8px">Lay the fish on a clean tray: <b>butterfly cut</b> fish on the <b>left</b> (belly opened along the back), <b>section cuts</b> on the <b>right</b> (tail, 3 cross-sections, head). Take the picture from above.</p>${F.photo('assessment.fatPhoto', lot, 'Take the visual assessment photo')}</div>`)}
+    ${sec('feed', 'Feed characteristics', `<div class="f"><span>Feed photo</span>${F.photo('assessment.feedPhoto', lot, 'Take the feed photo')}</div><div class="center">${Charts.donut(['S', 'M', 'L', 'XL'].map((k) => ({ v: A.feed[k] || 0, c: FEED_COL[k] })), feedTot ? String(feedTot) : '0', 130)}</div><div class="feedrows">${counters}</div>`)}
     ${sec('nat', 'Nature / type of feed', `<div class="chips">${nature}</div>`)}
     ${!FEATURES.histamine ? '' : sec('hist', 'Histamine analysis', `<div class="grid2"><div>${F.num('assessment.histamine.reception', '• At reception — results (ppm)', lot)}${F.photo('assessment.histamine.receptionDoc', lot, 'Attachment')}</div><div>${F.num('assessment.histamine.finished', '• Finished product — results (ppm)', lot)}${F.photo('assessment.histamine.finishedDoc', lot, 'Attachment')}</div></div>`)}
-    <div class="pad"><button class="btn block" data-act="tab" data-k="${FEATURES.parasite ? 'parasite' : 'inspection'}">Next: ${FEATURES.parasite ? 'parasite' : 'inspection'}</button></div>`;
+    ${nextSecBtn('assessment')}`;
   },
   calc(lot) { const v = Object.values(lot.assessment.scores).filter(Boolean); return { avgScore: v.length ? fmt(avg(v), 1) + ' / 5' : '–' }; },
 };
@@ -763,7 +778,7 @@ QCS.status = {
       A.sizes.forEach((x, i) => (A.pct[x] = i === 0 ? Math.round((100 - each * (n - 1)) * 10) / 10 : each));
       App.dirty(); App.rerender();
     },
-    setv: (el) => { const lot = App.view.rec; EditActions.setv(el); lot.status = lot.allocation.status || 'in_progress'; App.dirty(); if (el.dataset.path === 'allocation.status' || el.dataset.path === 'allocation.nc' || el.dataset.path === 'allocation.grading') App.rerender(); },
+    setv: async (el) => { const lot = App.view.rec; if (el.dataset.path === 'allocation.status' && el.dataset.val !== (lot.allocation?.status || '') && ['accepted', 'rejected', 'conditional'].includes(el.dataset.val) && !(await auditGate(lot, el.dataset.val))) return; EditActions.setv(el); lot.status = lot.allocation.status || 'in_progress'; App.dirty(); if (el.dataset.path === 'allocation.status' || el.dataset.path === 'allocation.nc' || el.dataset.path === 'allocation.grading') App.rerender(); },
   },
 };
 
@@ -847,4 +862,57 @@ function sigTrim(c) {
   const o = document.createElement('canvas'); o.width = Math.round(w * s); o.height = Math.round(h * s);
   o.getContext('2d').drawImage(c, Math.max(0, x0 - p), Math.max(0, y0 - p), w, h, 0, 0, o.width, o.height);
   return o.toDataURL('image/png');
+}
+
+/* ---------- audit before a lot decision: missing sections, then odd data ---------- */
+function lotAudit(lot) {
+  const out = [], L = lot.lotId || {}, Q = L.quantity || {};
+  const miss = (sec, l, what) => out.push({ type: 'miss', sec, l, what, id: 'm-' + sec + '-' + what.length });
+  const lotGaps = [[lot.lotNumber, 'lot number'], [L.producer, 'producer'], [L.fishType, 'fish type'], [num(Q.perUnit), 'weight per unit'], [num(Q.units), 'number of units']].filter(([v]) => v === null || v === undefined || v === '').map(([, l]) => l);
+  if (lotGaps.length) miss('lotid', 'Lot', `Missing: ${lotGaps.join(', ')}`);
+  const I = lot.inspections || [];
+  if (!I.length) miss('inspection', 'Inspection', 'No inspection recorded');
+  else { const open = I.map((x, i) => [x, i]).filter(([x]) => x.phase !== 'done'); if (open.length) miss('inspection', 'Inspection', `Not finished: #${open.map(([, i]) => i + 1).join(', #')}`); }
+  if (!(lot.belly?.values || []).some((v) => v !== null && v !== undefined)) miss('belly', 'BR', 'No belly resistance recorded');
+  if (!Object.values(lot.assessment?.scores || {}).some(Boolean)) miss('assessment', 'Visual', 'No visual assessment score');
+  /* weights of each inspection: IW / NW / FW / NTW should stay within 20 % of each other */
+  I.forEach((ins, i) => {
+    const iw = lotBlockKg(lot) ? lotBlockKg(lot) * (num(ins.nBlocks) || 1) : null;
+    const W = [['IW', iw], ['NW', num(ins.nw)], ['FW', num(ins.fw)], ['NTW', num(ins.ntw)]].filter(([, v]) => v > 0);
+    const odd = [];
+    for (let a = 0; a < W.length; a++) for (let b = a + 1; b < W.length; b++) { const d = (W[b][1] - W[a][1]) / Math.max(W[a][1], W[b][1]); if (Math.abs(d) > 0.2) odd.push(`${W[a][0]} ${fmt(W[a][1], 2)} kg vs ${W[b][0]} ${fmt(W[b][1], 2)} kg (${d > 0 ? '+' : ''}${fmt(d * 100, 0)}%)`); }
+    if (odd.length) out.push({ type: 'warn', sec: 'inspection', l: `Inspection #${i + 1} weights`, what: `Difference above 20%: ${odd.join(' · ')}`, id: `w-${i}` });
+  });
+  /* fish weights far outside the bell curve (Tukey fences at 3 × IQR) */
+  const ws = I.flatMap((ins) => (ins.fish || []).filter((f) => f.s === 0 && f.w > 0).map((f) => f.w)).sort((a, b) => a - b);
+  if (ws.length >= 8) {
+    const q = (p) => { const x = (ws.length - 1) * p, lo = Math.floor(x); return ws[lo] + (ws[Math.ceil(x)] - ws[lo]) * (x - lo); };
+    const q1 = q(0.25), q3 = q(0.75), iqr = Math.max(q3 - q1, q(0.5) * 0.05), lo = q1 - 3 * iqr, hi = q3 + 3 * iqr;
+    const o = ws.filter((w) => w < lo || w > hi);
+    if (o.length) out.push({ type: 'warn', sec: 'inspection', l: 'Fish weights', what: `${o.length} fish outside the distribution (expected ${fmt(Math.max(0, lo), 0)}–${fmt(hi, 0)} g): ${o.slice(0, 8).map((w) => w + ' g').join(', ')}${o.length > 8 ? '…' : ''}`, id: 'w-fish' });
+  }
+  return out;
+}
+function auditGate(lot, decision) {
+  const items = lotAudit(lot);
+  if (!items.length) { lot.audit = { at: new Date().toISOString(), decision, clean: true }; return Promise.resolve(true); }
+  return new Promise((res) => {
+    const done = new Set();
+    const body = () => `<p class="small" style="margin:0 0 10px">Before the decision <b>${esc(statusLabel(decision))}</b>, check these points. <b>Update</b> opens the section; <b>By-pass</b> / <b>Checked</b> keeps the data as it is.</p>
+      ${items.map((it) => { const ok = done.has(it.id), warn = it.type === 'warn'; return `<div style="border:1.5px solid ${ok ? '#16A34A' : warn ? '#F59E0B' : '#E11D48'};background:${ok ? '#F0FDF4' : warn ? '#FFFBEB' : '#FFF1F2'};border-radius:12px;padding:9px 10px;margin-bottom:8px">
+        <div style="display:flex;gap:8px;align-items:flex-start"><b style="flex:1;font-size:14px;color:#0F2A5C">${ok ? '✓ ' : warn ? '⚠ ' : '✕ '}${esc(it.l)}<small style="display:block;font-weight:500;color:#3B4A63;margin-top:2px">${esc(it.what)}</small></b></div>
+        <div style="display:flex;gap:6px;margin-top:8px"><button type="button" class="btn light" style="flex:1;min-height:40px" data-act="aupd" data-sec="${it.sec}">Update →</button><button type="button" class="btn ${ok ? '' : 'light'}" style="flex:1;min-height:40px" data-act="abyp" data-id="${it.id}">${ok ? '✓ ' : ''}${warn ? 'Checked' : 'By-pass'}</button></div></div>`; }).join('')}`;
+    const refresh = () => { Modal.refresh(); const b = $('#modal-root [data-act="aok"]'); if (b) b.disabled = done.size < items.length; };
+    openModal({
+      title: 'Data audit', dismiss: false, focus: false, body,
+      actions: {
+        abyp: (el) => { const id = el.dataset.id; done.has(id) ? done.delete(id) : done.add(id); refresh(); },
+        aupd: (el) => { closeModal(); res(false); App.go(`lot-${lot.id}-${el.dataset.sec}`); },
+      },
+      buttons: [['Cancel', 'acancel', () => { closeModal(); res(false); }, 'light'], ['Confirm decision', 'aok', () => {
+        lot.audit = { at: new Date().toISOString(), decision, by: fullName(App.user), bypassed: items.map((it) => ({ section: it.l, issue: it.what, type: it.type === 'warn' ? 'checked' : 'by-passed' })) };
+        closeModal(); res(true); }, '']],
+    });
+    refresh();
+  });
 }

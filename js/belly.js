@@ -28,7 +28,7 @@ QCS.belly = {
       <p class="hint pad" style="margin:0 0 4px">Tap the belly resistance value (0 to ${BELLY_MAX}). The next fish is selected automatically.</p>
       ${grid}
       <div class="row pad" style="padding-top:6px"><button class="btn light" style="flex:1" data-act="bclr" ${val === null || val === undefined ? 'disabled' : ''}>Clear fish ${cur + 1}</button><button class="btn light" style="flex:1" data-act="badd">＋ Add a fish</button></div>
-      ${sec('bst', `Results — ${x.n} of ${B.n} fish`, `<div class="vtiles" style="padding:0">${Charts.tile('Average', fmt(x.avg, 1), null, `of ${x.n} fish`)}${Charts.tile('Median', fmt(x.median, 1), null)}${Charts.tile('Standard deviation', fmt(x.std, 2), null, x.avg ? `CV ${pct(x.std / x.avg * 100, 0)}` : '')}${Charts.tile('Min – max', x.n ? `${fmt(x.min, 0)} – ${fmt(x.max, 0)}` : '–', null)}</div>${bars}`)}`;
+      ${sec('bst', `Results — ${x.n} of ${B.n} fish`, `<div class="vtiles" style="padding:0">${Charts.tile('Average', fmt(x.avg, 1), null, `of ${x.n} fish`)}${Charts.tile('Median', fmt(x.median, 1), null)}${Charts.tile('Standard deviation', fmt(x.std, 2), null, x.avg ? `CV ${pct(x.std / x.avg * 100, 0)}` : '')}${Charts.tile('Min – max', x.n ? `${fmt(x.min, 0)} – ${fmt(x.max, 0)}` : '–', null)}</div>${bars}`)}${nextSecBtn('belly')}`;
   },
   actions: {
     bfish: (el) => { App.view.st.cur = +el.dataset.i; App.rerender(); },

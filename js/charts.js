@@ -218,7 +218,7 @@ function zoneUpdate(z, src) {
   const pkz = pkGet(), pmin = num(pkz.min), pmax = num(pkz.max), ga = pmax > 0 ? 1000 / pmax : null, gb = pmin > 0 ? 1000 / pmin : null;
   if (ga !== null || gb !== null) { const x1 = xs(Math.max(lo, ga ?? lo)), x2 = xs(Math.min(hi, gb ?? hi)); if (x2 > x1) svg += `<rect x="${x1}" y="1" width="${x2 - x1}" height="${H - 2}" fill="rgba(124,58,237,.06)" stroke="#7C3AED" stroke-width="1.4" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"/>`; }
   z.querySelector('svg').innerHTML = svg + `<line x1="0" x2="${W}" y1="${H - 0.5}" y2="${H - 0.5}" class="vz-base"/>`;
-  z.querySelector('.zt-ymax').textContent = unit(top);
+  z.querySelector('.zt-ymax').textContent = `highest bar ${unit(top)}`;
   /* x ticks every "nice" multiple of the step */
   const raw = (hi - lo) / 4, mag = 10 ** Math.floor(Math.log10(raw)), nice = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((m) => m >= raw) || raw;
   const ts = Math.max(step, Math.round(nice / step) * step), ticks = [];

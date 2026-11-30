@@ -141,7 +141,8 @@ function lotPhotos(lot) {
     if (/^inspections\.\d+\.blockPhoto$/.test(p)) return `${insN(p)} · inspected block (good / discrepancies)`;
     if (/^inspections\.\d+\.photos\.\d+\.img$/.test(p)) return `${insN(p)} · picture ${+p.split('.')[3] + 1}${parent?.comment ? ' — ' + parent.comment : ''}`;
     if (/^inspections\.\d+\.fish\.\d+/.test(p)) return `${insN(p)} · foreign matter${parent?.type ? ' — ' + parent.type : ''}`;
-    if (p === 'assessment.fatPhoto') return `Fat content${num(lot.assessment?.fatPct) !== null ? ' — ' + fmt(num(lot.assessment.fatPct), 1) + '%' : ''}`;
+    if (p === 'assessment.fatPhoto') return `Visual assessment — butterfly & section cuts${num(lot.assessment?.fatPct) !== null ? ' · fat ' + fmt(num(lot.assessment.fatPct), 1) + '%' : ''}`;
+    if (p === 'assessment.feedPhoto') return `Feed${lot.assessment?.feedNature ? ' — ' + lot.assessment.feedNature : ''}`;
     if (/^assessment\.histamine/.test(p)) return 'Histamine analysis';
     if (/^comments\.\d+/.test(p)) return `Comment — ${parent?.user || ''}${parent?.text ? ': ' + parent.text.slice(0, 60) : ''}`;
     if (/^lotId\.unloading/.test(p)) return 'Fish temperature at unloading';
@@ -155,7 +156,7 @@ function lotPhotos(lot) {
     for (const [k, v] of Object.entries(o)) walk(v, p ? `${p}.${k}` : k, o);
   };
   walk(lot, '', null);
-  const rank = (x) => (/blockPhoto$/.test(x.path) ? 0 : /^inspections/.test(x.path) ? 1 : x.path === 'assessment.fatPhoto' ? 2 : 3);
+  const rank = (x) => (/blockPhoto$/.test(x.path) ? 0 : /^inspections/.test(x.path) ? 1 : x.path === 'assessment.fatPhoto' ? 2 : x.path === 'assessment.feedPhoto' ? 3 : 4);
   return out.sort((a, b) => rank(a) - rank(b));
 }
 /* quality performance: good + usable discrepancies (share × (1 − rejection)) + unusable (share × rejection) */
@@ -226,10 +227,10 @@ App.route(/^lotreport-(\w+)$/, async (id) => {
     ${b.n ? rs('Belly resistance (BR)', `${brBar(lot.belly.values)}<div class="bline"><span><b>${fmt(b.avg, 1)}</b>avg</span><span><b>${fmt(b.median, 1)}</b>median</span><span><b>${fmt(b.std, 2)}</b>std</span><span><b>${fmt(b.min, 0)}–${fmt(b.max, 0)}</b>range</span><span><b>${b.n}</b>fish</span></div>${bellyHist(lot.belly.values)}`, 'scale 0–15') : ''}
     ${photos.length ? rs('Photos', `${fig(photos[0], 'mainph')}${photos.length > 1 ? `<div class="phgrid">${photos.slice(1).map((p) => fig(p, '')).join('')}</div>` : ''}`, `${photos.length}`) : ''}
     ${(lot.comments || []).length ? rs('Comments', lot.comments.map((c) => `<p class="small"><b>${esc(c.user)}</b> · ${fdt(c.ts)}<br>${esc(c.text)}</p>`).join('')) : ''}
-    ${sigValid(lot) ? `<div class="rsig"><img src="${lot.signature.img}" alt="Signature"><div><b>${esc(lot.signature.name)}</b><span>QC inspector · ${esc(statusLabel(lot.signature.status))} · signed ${fdt(lot.signature.at)}</span></div></div>` : lot.signature?.img ? `<div class="rsig none" style="color:#9F1239;border-top:1.5px solid #FDA4AF"><b>Signature outdated</b> — decision or QC data changed after ${esc(lot.signature.name)} signed (${fdt(lot.signature.at)}).</div>` : `<div class="rsig none">Not signed yet — sign on the lot status page.</div>`}${sigHistory(lot)}</div>`;
+    ${sigValid(lot) ? `<div class="rsig"><img src="${lot.signature.img}" alt="Signature"><div><b>${esc(lot.signature.name)}</b><span>QC inspector · ${esc(statusLabel(lot.signature.status))} · signed ${fdt(lot.signature.at)}</span></div></div>` : lot.signature?.img ? `<div class="rsig none" style="color:#9F1239;border-top:1.5px solid #FDA4AF"><b>Signature outdated</b> — decision or QC data changed after ${esc(lot.signature.name)} signed (${fdt(lot.signature.at)}).</div>` : `<div class="rsig none">Not signed yet — sign on the lot status page.</div>`}${sigHistory(lot)}${lot.audit?.bypassed?.length ? `<div class="small" style="margin-top:8px;padding:8px 10px;border-radius:10px;background:#FFFBEB;border:1px solid #FCD34D"><b>Data audit before decision</b> (${esc(lot.audit.by || '')}, ${fdt(lot.audit.at)}):${lot.audit.bypassed.map((b) => `<div>• ${esc(b.section)} — ${b.type}: ${esc(b.issue)}</div>`).join('')}</div>` : lot.audit?.clean ? '<div class="small muted" style="margin-top:6px">Data audit before decision: no issue found.</div>' : ''}</div>`;
   return { after: () => { const tb = $('.topbar'), db = $('.decidebox'); if (tb && db) db.style.top = `${tb.offsetHeight + 6}px`; },
     render: () => `<div class="screen lotscreen" style="max-width:900px">${topbar('Lot report', { left: 'back', backTo: App.prev && !/^lotreport/.test(App.prev) ? App.prev : `lot-${id}-lotid`, right: `<button class="iconbtn" data-act="pr" aria-label="Print">${I.report}</button>` })}${html}<div class="pad no-print row" style="gap:8px"><button class="btn light sp" data-act="exh">Export HTML</button><button class="btn sp" data-act="pdf">PDF (A4)</button></div><div style="height:90px"></div>${tabbar(lot, 'report')}</div>`,
-    actions: { decide: async (el) => { const st2 = el.dataset.s; $('.decidebox')?.remove(); lot.allocation = lot.allocation || {}; lot.allocation.status = st2; lot.status = st2; await DB.put('lots', lot); App.go(`lot-${lot.id}-status`); }, tab: (el) => App.go(`lot-${id}-${el.dataset.k}`), lotmenu: () => lotSheet(lot), pr: printPage, pdf: () => lotPdfOut(lot), exh: () => exportHtml(`Lot report ${lot.lotNumber || ''}`.trim()) } };
+    actions: { decide: async (el) => { const st2 = el.dataset.s; if (!(await auditGate(lot, st2))) return; $('.decidebox')?.remove(); lot.allocation = lot.allocation || {}; lot.allocation.status = st2; lot.status = st2; await DB.put('lots', lot); App.go(`lot-${lot.id}-status`); }, tab: (el) => App.go(`lot-${id}-${el.dataset.k}`), lotmenu: () => lotSheet(lot), pr: printPage, pdf: () => lotPdfOut(lot), exh: () => exportHtml(`Lot report ${lot.lotNumber || ''}`.trim()) } };
 });
 
 /* ---------- HTML export: one self-contained file (styles, logo, icons and charts inline) ---------- */

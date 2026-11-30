@@ -1,7 +1,7 @@
 /* DENIS QA — core: storage, routing, binding, dialogs, shared widgets */
 'use strict';
 const APP_NAME = 'pelagiQA';
-const APP_VERSION = 'v4.20';
+const APP_VERSION = 'v4.23';
 
 /* ================= utilities ================= */
 /* single-file build: images are embedded in window.ASSETS and swapped in after each render */
@@ -154,6 +154,31 @@ const REF = {
 };
 
 /* Container loading inspection is switched off for now: set cli to true (and load js/cli.js in index.html) to bring it back */
+/* wait window with a progress bar, so a slow screen never looks frozen */
+const BUSY_ROUTES = /^(lotreport-|lot-\w+-status$|qc-summary$)/;
+const BUSY_LABEL = (r) => (/^lotreport-/.test(r) ? 'Preparing the lot report…' : /-status$/.test(r) ? 'Checking the lot data…' : 'Compiling the lots…');
+const Busy = {
+  on: false, p: 0, t: null, k: 0,
+  el() {
+    let e = document.getElementById('busy');
+    if (!e) {
+      e = document.createElement('div'); e.id = 'busy'; e.setAttribute('role', 'progressbar'); e.setAttribute('aria-valuemin', '0'); e.setAttribute('aria-valuemax', '100');
+      e.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(15,42,92,.35);display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity .15s';
+      e.innerHTML = '<div style="background:#fff;border-radius:16px;padding:18px 20px;width:min(300px,80vw);box-shadow:0 10px 30px rgba(15,42,92,.3);font-family:inherit"><div class="busy-l" style="font-weight:700;color:#0F2A5C;font-size:15px;margin-bottom:10px"></div><div style="height:12px;border-radius:6px;background:#E6EDF8;overflow:hidden"><i class="busy-b" style="display:block;height:100%;width:0;background:#2567CF;border-radius:6px;transition:width .25s"></i></div><div class="busy-p" style="text-align:right;font-size:13px;font-weight:700;color:#2567CF;margin-top:6px">0%</div></div>';
+      document.body.appendChild(e);
+    }
+    return e;
+  },
+  show(label = 'Please wait…') {
+    const e = this.el(); this.k++; e.querySelector('.busy-l').textContent = label; this.on = true; this.p = 0; this.set(8);
+    requestAnimationFrame(() => { e.style.opacity = '1'; });
+    clearInterval(this.t); this.t = setInterval(() => { if (this.p < 90) this.set(this.p + Math.max(1, (90 - this.p) / 12)); }, 120);
+  },
+  set(p) { if (!this.on) return; this.p = Math.max(this.p, Math.min(100, p)); const e = this.el(); e.querySelector('.busy-b').style.width = this.p + '%'; e.querySelector('.busy-p').textContent = Math.round(this.p) + '%'; e.setAttribute('aria-valuenow', Math.round(this.p)); },
+  frame: () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 16))),
+  done() { if (!this.on) return; clearInterval(this.t); this.set(100); const e = this.el(), k = this.k; setTimeout(() => { if (k !== this.k) return; e.style.opacity = '0'; this.on = false; setTimeout(() => { if (k === this.k && e.style.opacity === '0') e.remove(); }, 160); }, 180); },
+  async run(label, fn) { this.show(label); await this.frame(); try { return await fn((p) => this.set(p)); } finally { this.done(); } },
+};
 const FEATURES = { cli: false, parasite: false, histamine: false, legacyQC: false, cutDefects: false, login: false, freezing: false, lotExtras: false, allocation: false }; /* legacyQC: old Distribution / Online QC / Defrost tabs (replaced by Inspection) */
 /* ---------- inspection criteria (calculation sheet): code, icon, description, default rejection value (% of the category that is unusable) and border value (% above which the lot is pre-classified as rejected) ---------- */
 const CRIT = [
@@ -386,7 +411,15 @@ const App = {
   go(r) { if (location.hash.slice(1) === r) this.render(); else location.hash = r; },
   back(r) { this.go(r); },
   async render() {
+    const r0 = location.hash.slice(1) || 'home', heavy = BUSY_ROUTES.test(r0);
+    /* heavy screens (report, status, summary) get a wait window at once; any other screen only if it takes > 300 ms */
+    const bt = heavy ? (Busy.show(BUSY_LABEL(r0)), null) : setTimeout(() => Busy.show('Loading…'), 300);
+    if (heavy) await Busy.frame();
+    try { return await this._render(); } finally { clearTimeout(bt); Busy.done(); }
+  },
+  async _render() {
     await this.flush(); /* save pending edits before the next screen reads the record */
+    Busy.set(20);
     closeModal(); closePop(); document.getElementById('floatbar')?.remove();
     const r = location.hash.slice(1) || 'home';
     if (r !== this.cur) { this.prev = this.cur; this.cur = r; }
@@ -395,7 +428,7 @@ const App = {
     for (const [re, fn] of this.routes) {
       const m = r.match(re);
       if (m) {
-        try { const v = await fn(...m.slice(1)); if (v) this.mount(v); }
+        try { const v = await fn(...m.slice(1)); Busy.set(65); if (Busy.on) await Busy.frame(); if (v) this.mount(v); }
         catch (e) { console.error(e); this.mount(errorView(e)); }
         return;
       }

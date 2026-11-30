@@ -247,15 +247,15 @@ async function lotPdf(lot) {
   if (S?.img) { try { const j = await pdfJpeg(S.img, 360, 0.7); const sh = 30, s = Math.min(RW * 0.7 / j.w, sh / j.h); P.image(j, RXb, sy + 4, j.w * s, j.h * s); } catch {} }
   P.line(RXb, sy + 36, RXb + RW, sy + 36, '#94A3B8', 0.6);
   P.text(RXb, sy + 45, S?.img ? `${S.name} · ${statusLabel(S.status || lot.status)} · signed ${fdt(S.at)}` : lot.signature?.img ? 'Signature outdated - data changed after signing' : 'Not signed', 7.5, { bold: !!S?.img, color: S?.img ? '#14213D' : '#B45309' });
+  if (lot.audit?.bypassed?.length) P.text(RXb, sy - 6, `Audit by-passed: ${lot.audit.bypassed.map((b) => `${b.section} (${b.type})`).join(', ')}`, 5.8, { color: '#B45309', maxW: RW });
   const data = lotJson(lot, { photos: false });
   P.text(PDFW / 2, PDFH - M + 6, `${APP_NAME} ${APP_VERSION} · data attached in this PDF: ${data.fileName}`, 6, { align: 'c', color: '#6B7A93' });
   const blob = await pdfBuild(P, { name: data.fileName, text: JSON.stringify(data, null, 1) }, `Lot ${lot.lotNumber || ''} - inspection report`);
   return { blob, name: `${lotFileBase(lot)}.pdf` };
 }
 async function lotPdfOut(lot) {
-  toast('Building PDF…');
   try {
-    const { blob, name } = await lotPdf(lot), file = new File([blob], name, { type: 'application/pdf' });
+    const { blob, name } = await Busy.run('Building the PDF…', () => lotPdf(lot)), file = new File([blob], name, { type: 'application/pdf' });
     if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: name }); return; } catch (e) { if (e?.name === 'AbortError') return; } }
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
     toast(`PDF ready · ${fmt(blob.size / 1024, 0)} kB`);
