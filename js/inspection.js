@@ -57,6 +57,7 @@ QCS.inspection = {
     inspCss();
     const insC = v.st.edit !== undefined ? lot.inspections?.[v.st.edit] : null;
     if (Voice.on && !(insC && insC.phase === 'count' && (!isCounting(insC) || v.st.sp === 2))) Voice.stop(false);
+    if (v.st.flashRec) { v.st.flashRec = false; const rb = $('.recbtn'); if (rb) { rb.classList.remove('strobe'); void rb.offsetWidth; rb.classList.add('strobe'); } }
     if (v.st.pulse) { const pe = $(v.st.pulse); v.st.pulse = null; if (pe?.animate) pe.animate([{ transform: 'scale(1)' }, { transform: 'scale(.9)' }, { transform: 'scale(1.05)' }, { transform: 'scale(1)' }], { duration: 260, easing: 'ease-out' }); }
     const st = v.st; const inp = $('#iwt');
     if (inp) {
@@ -99,7 +100,7 @@ QCS.inspection = {
     idec: (el) => { const ins = App.view.rec.inspections[App.view.st.edit], k = el.dataset.k; for (let i = ins.fish.length - 1; i >= 0; i--) if (ins.fish[i].s === 0 && ins.fish[i].c === k) { ins.fish.splice(i, 1); break; } App.dirty(); App.rerender(); },
     key: (el, ev, fromInput) => {
       const lot = App.view.rec, st = App.view.st, ins = lot.inspections[st.edit], k = el.dataset.k;
-      if (k === 'enter') { st.pulse = '.keypad .enter'; recordFish(lot, ins, st, fromInput); return; }
+      if (k === 'enter') { st.pulse = '.keypad .enter'; st.flashRec = true; recordFish(lot, ins, st, fromInput); return; }
       st.buf = k === 'del' ? (st.buf || '').slice(0, -1) : ((st.buf || '') + k).replace(/^0+(?=\d)/, '').slice(0, 5);
       const i = $('#iwt'); if (i) i.value = st.buf;
     },
@@ -137,6 +138,11 @@ const INSP_CSS = `.insp.count .kp2 .keypad button{transition:transform .08s}.ins
 .insp.count .dval input{flex:0 0 104px!important;width:104px!important;height:50px!important;padding:2px 6px!important;text-align:right!important}
 .insp.count .dval .unit{display:block!important;flex:none;font-size:20px!important;font-weight:800;color:#2567CF!important;margin-left:-2px}
 .insp.count .dval .vmic{margin-left:2px;width:44px;height:44px}
+.insp.count .dval input.vheard{border-color:#F59E0B!important;background:#FEF3C7!important;color:#92400E!important;animation:vheard .6s ease-out}
+.insp.count .dval input.vinterim{color:#94A3B8!important;font-style:italic}
+@keyframes vheard{0%{transform:scale(1)}30%{transform:scale(1.12)}100%{transform:scale(1)}}
+.recbtn.strobe{animation:strobe 1.1s steps(1,end)}
+@keyframes strobe{0%,20%,40%,60%{background:#FACC15;border-color:#F59E0B;box-shadow:0 0 0 4px rgba(250,204,21,.6)}10%,30%,50%,70%{background:#fff;box-shadow:none}80%,100%{background:#FEF9C3;box-shadow:0 0 0 2px rgba(245,158,11,.5)}}
 @keyframes vpulse{0%{box-shadow:0 0 0 0 rgba(225,29,72,.5)}100%{box-shadow:0 0 0 12px rgba(225,29,72,0)}}`;
 const inspWeighedCat = (ins, c) => (ins.fish || []).filter((f) => f.s === 0 && f.c === c && f.w != null).length;
 /* voice input of the weights: say the grams, the fish is recorded with the selected criterion and the next one starts */
@@ -147,8 +153,8 @@ const Voice = {
   start() {
     if (!this.ok()) return alertBox('Voice input', 'Voice dictation is not available in this browser. Use Chrome on Android or Safari on iPhone, and allow the microphone.');
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition, r = new SR();
-    r.lang = App.specs?.voiceLang || navigator.language || 'en-US'; r.continuous = true; r.interimResults = false; r.maxAlternatives = 1;
-    r.onresult = (e) => { for (let i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal) this.handle(e.results[i][0].transcript); };
+    r.lang = App.specs?.voiceLang || navigator.language || 'en-US'; r.continuous = true; r.interimResults = true; r.maxAlternatives = 1;
+    r.onresult = (e) => { for (let i = e.resultIndex; i < e.results.length; i++) { const t = e.results[i][0].transcript; if (e.results[i].isFinal) this.handle(t); else this.interim(t); } };
     r.onerror = (e) => { if (/not-allowed|service-not-allowed|audio-capture/.test(e.error)) { this.on = false; toast('Microphone not available'); App.rerender(); } };
     r.onend = () => { if (this.on && this.rec === r) { try { r.start(); } catch {} } };
     this.rec = r; this.on = true;
@@ -156,6 +162,25 @@ const Voice = {
     App.rerender();
   },
   stop(re = true) { this.on = false; const r = this.rec; this.rec = null; try { r?.stop(); } catch {} if (re && App.view) App.rerender(); },
+  /* while speaking: show the digits heard so far, greyed, in the weight box */
+  interim(t) { const n = (t.replace(/(\d),(\d)/g, '$1.$2').match(/\d+(?:\.\d+)?/g) || []).pop(), i = $('#iwt'); if (n && i && !this.busy) { i.value = n; i.classList.add('vinterim'); } },
+  busy: false, q: [],
+  async play() {
+    if (this.busy) return; this.busy = true;
+    while (this.q.length) {
+      const n = this.q.shift(), v = App.view, st = v?.st, lot = v?.rec, ins = lot?.inspections?.[st?.edit];
+      if (!ins || ins.phase !== 'count' || (isCounting(ins) && st.sp !== 2)) { this.q = []; break; }
+      /* 1 · show the heard weight in the blue box, highlighted */
+      st.buf = n; const i = $('#iwt'); if (i) { i.value = n; i.classList.remove('vinterim', 'vheard'); void i.offsetWidth; i.classList.add('vheard'); }
+      await new Promise((r) => setTimeout(r, 750));
+      /* 2 · record it: the Records box strobes with the new fish */
+      st.flashRec = true; recordFish(lot, ins, st);
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    this.busy = false;
+    const v = App.view, ins = v?.rec?.inspections?.[v?.st?.edit];
+    if (this.on && ins && isCounting(ins) && v.st.sp !== 2) { toast('Weighing done — voice input off'); this.stop(); }
+  },
   handle(t) {
     const v = App.view, st = v?.st, lot = v?.rec, ins = lot?.inspections?.[st?.edit];
     if (!ins || ins.phase !== 'count' || (isCounting(ins) && st.sp !== 2)) { this.stop(); return; }
@@ -166,8 +191,7 @@ const Voice = {
     }
     const nums = txt.match(/\d+(?:\.\d+)?/g) || [];
     if (!nums.length) { toast(`Heard "${t}" — say a weight in grams`); return; }
-    nums.forEach((n) => { if (ins.phase === 'count' && (!isCounting(ins) || st.sp === 2)) { st.buf = n; st.pulse = '.keypad .enter'; recordFish(lot, ins, st); } });
-    if (isCounting(ins) && st.sp !== 2) { toast('Weighing done — voice input off'); this.stop(); }
+    this.q.push(...nums); this.play();
   },
 };
 window.addEventListener('hashchange', () => { if (Voice.on) Voice.stop(false); });
