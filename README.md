@@ -241,3 +241,9 @@ V#.## = major . build (+0.01 per delivered build). History: V1.00–V1.05 (Justi
 
 ## v4.24
 - Voice input made visible: digits heard appear greyed in the weight box while speaking, the confirmed weight is shown highlighted (amber) for ~0.75 s, then recorded; the Records box strobes yellow with the new fish (also after a keypad Next).
+
+## v4.25
+- Voice input faster: weight shown 0.15 s then recorded, Records box single 0.2 s flash.
+- Voice for criteria: "good 72", "oxidised 68", "light broken belly 70"; count only: "good", "3 good", "soft"; "delete" undoes the last fish. Microphone available in weighing and count-only modes.
+- Criterion tiles larger (4 per row) with the full criterion name.
+- Voice for BR ("7", "12", "15 plus" / "above 15" = 15+) and for feed ("small", "3 large", "extra large").
