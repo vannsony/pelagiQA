@@ -23,7 +23,7 @@ QCS.belly = {
     const strip = `<div class="bstrip">${B.values.map((x2, i) => `<button type="button" class="${i === cur ? 'cur' : ''} ${x2 !== null && x2 !== undefined ? 'has' : ''}" style="${x2 !== null && x2 !== undefined ? `--c:${brColor(x2)}` : ''}" data-act="bfish" data-i="${i}"><small>Fish ${i + 1}</small><b>${x2 === null || x2 === undefined ? '–' : x2 >= 15 ? '≥15' : x2}</b></button>`).join('')}</div>`;
     const grid = `<div class="bgrid">${Array.from({ length: BELLY_MAX + 1 }, (_, n) => { const z = brZ(brZone(n)); return `<button type="button" class="${val === n ? 'on' : ''}" style="--c:${z[2]};--t:${z[3]}" data-act="bval" data-n="${n}">${n === BELLY_MAX ? '≥ 15' : n}</button>`; }).join('')}</div>${brLegend()}`;
     const bars = x.n ? brBar(B.values) + bellyHist(B.values) : '';
-    return `<div class="fishno"><span>FISH</span><b>${cur + 1}</b><span>of ${B.n}</span></div>
+    return `<div class="fishno"><span>FISH</span><b>${cur + 1}</b><span>of ${B.n}</span>${micBtn('bvoice', BellyVoice)}</div>
       ${strip}
       <p class="hint pad" style="margin:0 0 4px">Tap the belly resistance value (0 to ${BELLY_MAX}). The next fish is selected automatically.</p>
       ${grid}
@@ -32,6 +32,7 @@ QCS.belly = {
   },
   actions: {
     bfish: (el) => { App.view.st.cur = +el.dataset.i; App.rerender(); },
+    bvoice: () => Voice.toggle(BellyVoice),
     bval: (el) => {
       const lot = App.view.rec, st = App.view.st, B = lot.belly;
       B.values[st.cur] = +el.dataset.n;

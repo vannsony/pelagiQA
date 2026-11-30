@@ -323,7 +323,7 @@ QCS.assessment = {
     const nature = ['Vegetal & Animal', 'Animal', 'Vegetal', 'No feed'].map((n) => `<button type="button" class="chip ${A.feedNature === n ? 'on' : ''}" data-act="setv" data-path="assessment.feedNature" data-val="${n}">${n}</button>`).join('');
     return `${sec('vis', 'Visual aspects', `<div style="margin:-10px -14px 0">${scores}</div><p class="small" style="margin:8px 0">Average score: <b data-calc="avgScore">–</b></p>${F.num('assessment.fatPct', 'Fat content (%)', lot)}
       <div class="f" style="margin-top:10px"><span>Visual assessment photo</span>${VA_SKETCH}<p class="hint" style="margin:4px 0 8px">Lay the fish on a clean tray: <b>butterfly cut</b> fish on the <b>left</b> (belly opened along the back), <b>section cuts</b> on the <b>right</b> (tail, 3 cross-sections, head). Take the picture from above.</p>${F.photo('assessment.fatPhoto', lot, 'Take the visual assessment photo')}</div>`)}
-    ${sec('feed', 'Feed characteristics', `<div class="f"><span>Feed photo</span>${F.photo('assessment.feedPhoto', lot, 'Take the feed photo')}</div><div class="center">${Charts.donut(['S', 'M', 'L', 'XL'].map((k) => ({ v: A.feed[k] || 0, c: FEED_COL[k] })), feedTot ? String(feedTot) : '0', 130)}</div><div class="feedrows">${counters}</div>`)}
+    ${sec('feed', 'Feed characteristics', `<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">${micBtn('fvoice', FeedVoice)}<span class="small muted">Voice: say "small", "medium", "3 large", "extra large"</span></div><div class="f"><span>Feed photo</span>${F.photo('assessment.feedPhoto', lot, 'Take the feed photo')}</div><div class="center">${Charts.donut(['S', 'M', 'L', 'XL'].map((k) => ({ v: A.feed[k] || 0, c: FEED_COL[k] })), feedTot ? String(feedTot) : '0', 130)}</div><div class="feedrows">${counters}</div>`)}
     ${sec('nat', 'Nature / type of feed', `<div class="chips">${nature}</div>`)}
     ${!FEATURES.histamine ? '' : sec('hist', 'Histamine analysis', `<div class="grid2"><div>${F.num('assessment.histamine.reception', '• At reception — results (ppm)', lot)}${F.photo('assessment.histamine.receptionDoc', lot, 'Attachment')}</div><div>${F.num('assessment.histamine.finished', '• Finished product — results (ppm)', lot)}${F.photo('assessment.histamine.finishedDoc', lot, 'Attachment')}</div></div>`)}
     ${nextSecBtn('assessment')}`;
@@ -916,3 +916,4 @@ function auditGate(lot, decision) {
     refresh();
   });
 }
+QCS.assessment.actions = { ...(QCS.assessment.actions || {}), fvoice: () => Voice.toggle(FeedVoice) };
