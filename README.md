@@ -219,3 +219,22 @@ V#.## = major . build (+0.01 per delivered build). History: V1.00–V1.05 (Justi
 
 ## v4.19
 - Lot report: the lot decision box stays on screen under the top bar while scrolling; choosing a decision removes it and opens the lot status page.
+
+## v4.20
+- Size distribution in Weight %: the zone result, good share and below/above are in weight/weight (sum of fish weights in the zone / total weight).
+- Count zone in pcs/kg (min-max, remembered on the phone): dashed purple band on the chart and below min / within / above max shares (pieces or weight), with the lot average pcs/kg.
+
+## v4.21
+- index.html: script/style version labels and title follow the app version (tools/set_version.py sets core.js, sw.js and index.html together).
+- Section order Lot → Inspection → BR → Visual: each section ends with a "Next" button to the following one, Visual leads to the lot report.
+- Wait window with a % bar when opening the lot report, the lot status, the lot summary or building the PDF (and any screen taking more than 0.3 s).
+- Data audit before any decision: missing sections (Update → jumps there, or By-pass) and odd data (IW/NW/FW/NTW more than 20% apart, fish weights outside the distribution) to review or mark checked. The audit is recorded on the lot report and the PDF.
+- Visual assessment photo with a layout guide (butterfly cut left, section cut right), no more overlap with the camera buttons; new feed photo. Both in the report and PDF with captions.
+- Count screen: criteria start bottom-right with OK, then LD, XS, LBB, BB… leftwards and upwards; tapping a criterion selects it, the green Next on the keypad records (with a press bounce); count-only mode has a big Next (+1) and a Remove input button instead of the minus badges; voice dictation of the weights (microphone button, say the grams, say "delete" to undo).
+- Size distribution: the top-left label now reads "highest bar …".
+
+## v4.22
+- Count-only mode: the big Next fills the lower part of the right panel, right above the criterion buttons (thumb zone); Remove input and Weigh 10 more above it.
+
+## v4.23
+- Count screen weight line: wider species/criterion label (2 lines), compact weight box, "g" after it, microphone at the right on the same line.
