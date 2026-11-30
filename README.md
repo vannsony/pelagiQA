@@ -247,3 +247,8 @@ V#.## = major . build (+0.01 per delivered build). History: V1.00–V1.05 (Justi
 - Voice for criteria: "good 72", "oxidised 68", "light broken belly 70"; count only: "good", "3 good", "soft"; "delete" undoes the last fish. Microphone available in weighing and count-only modes.
 - Criterion tiles larger (4 per row) with the full criterion name.
 - Voice for BR ("7", "12", "15 plus" / "above 15" = 15+) and for feed ("small", "3 large", "extra large").
+
+## v4.26
+- Wait window painted at once (no fade-in, two frames before the heavy work), with a step after saving, so the lot report / status no longer look frozen before the bar appears.
+- Voice acts while you speak: each criterion/weight already followed by another word is recorded immediately; the last one waits for the next word or the end of the phrase. Shorter on-screen steps.
+- Heard weight preview no longer italic/truncated, stays visible while the screen updates.
