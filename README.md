@@ -238,3 +238,6 @@ V#.## = major . build (+0.01 per delivered build). History: V1.00–V1.05 (Justi
 
 ## v4.23
 - Count screen weight line: wider species/criterion label (2 lines), compact weight box, "g" after it, microphone at the right on the same line.
+
+## v4.24
+- Voice input made visible: digits heard appear greyed in the weight box while speaking, the confirmed weight is shown highlighted (amber) for ~0.75 s, then recorded; the Records box strobes yellow with the new fish (also after a keypad Next).
