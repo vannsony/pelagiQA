@@ -58,6 +58,7 @@ QCS.inspection = {
     const insC = v.st.edit !== undefined ? lot.inspections?.[v.st.edit] : null;
     if (Voice.on && Voice.h === InspVoice && !(insC && insC.phase === 'count')) Voice.stop(false);
     if (v.st.flashRec) { v.st.flashRec = false; flash($('.recbtn')); }
+    if (Voice.on && Voice.h === InspVoice) InspVoice.showPend();
     if (v.st.pulse) { const pe = $(v.st.pulse); v.st.pulse = null; if (pe?.animate) pe.animate([{ transform: 'scale(1)' }, { transform: 'scale(.9)' }, { transform: 'scale(1.05)' }, { transform: 'scale(1)' }], { duration: 260, easing: 'ease-out' }); }
     const st = v.st; const inp = $('#iwt');
     if (inp) {
@@ -139,7 +140,7 @@ const INSP_CSS = `.insp.count .kp2 .keypad button{transition:transform .08s}.ins
 .insp.count .dval .unit{display:block!important;flex:none;font-size:20px!important;font-weight:800;color:#2567CF!important;margin-left:-2px}
 .insp.count .dval .vmic{margin-left:2px;width:44px;height:44px}
 .insp.count .dval input.vheard{border-color:#F59E0B!important;background:#FEF3C7!important;color:#92400E!important;animation:vheard .15s ease-out}
-.insp.count .dval input.vinterim{color:#94A3B8!important;font-style:italic}
+.insp.count .dval input.vinterim{color:#94A3B8!important;padding-right:10px!important}
 @keyframes vheard{0%{transform:scale(1)}30%{transform:scale(1.12)}100%{transform:scale(1)}}
 .recbtn.strobe{animation:strobe 1.1s steps(1,end)}
 @keyframes strobe{0%,20%,40%,60%{background:#FACC15;border-color:#F59E0B;box-shadow:0 0 0 4px rgba(250,204,21,.6)}10%,30%,50%,70%{background:#fff;box-shadow:none}80%,100%{background:#FEF9C3;box-shadow:0 0 0 2px rgba(245,158,11,.5)}}
@@ -171,17 +172,28 @@ function voiceFind(T, dict) {
 const voiceEvents = (T, dict) => { const c = voiceFind(T, dict), inC = (n) => c.some((h) => n.i >= h.i && n.i < h.i + h.len); return [...c, ...voiceNums(T).filter((n) => !inC(n))].sort((x, y) => x.i - y.i); };
 const VOICE_UNDO = / (delete|remove|undo|cancel|effacer|supprimer|annuler|hapus|borrar) /;
 const Voice = {
-  on: false, rec: null, h: null, q: [], busy: false,
+  on: false, rec: null, h: null, q: [], busy: false, done: {},
   ok: () => !!(window.SpeechRecognition || window.webkitSpeechRecognition),
   toggle(h) { this.on ? this.stop() : this.start(h); },
   start(h) {
     if (!this.ok()) return alertBox('Voice input', 'Voice dictation is not available in this browser. Use Chrome on Android or Safari on iPhone, and allow the microphone.');
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition, r = new SR();
     r.lang = App.specs?.voiceLang || navigator.language || 'en-US'; r.continuous = true; r.interimResults = true; r.maxAlternatives = 1;
-    r.onresult = (e) => { for (let i = e.resultIndex; i < e.results.length; i++) { const t = e.results[i][0].transcript; if (e.results[i].isFinal) this.h?.final(t); else this.h?.interim?.(t); } };
+    /* words are acted on while still speaking: every event already followed by another word is committed at once,
+       the last one waits for the next word (a "7" may still become "72") or for the end of the phrase */
+    r.onresult = (e) => {
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const t = e.results[i][0].transcript, fin = e.results[i].isFinal, T = voiceNorm(t), h = this.h; if (!h) return;
+        if (VOICE_UNDO.test(T)) { if (fin && !this.done[i + '/u']) { this.done[i + '/u'] = 1; this.q = []; h.undo?.(); } continue; }
+        const ev = h.parse(T); if (ev === null) { this.stop(); return; }
+        const n0 = this.done[i] || 0, upto = fin ? ev.length : Math.max(n0, ev.length - 1);
+        if (upto > n0) { this.push(ev.slice(n0, upto)); this.done[i] = upto; }
+        if (!fin) h.interim?.(t); else if (!ev.length) toast(`Heard "${t}"`);
+      }
+    };
     r.onerror = (e) => { if (/not-allowed|service-not-allowed|audio-capture/.test(e.error)) { this.on = false; toast('Microphone not available'); App.rerender(); } };
-    r.onend = () => { if (this.on && this.rec === r) { try { r.start(); } catch {} } };
-    this.rec = r; this.h = h; this.on = true; this.q = []; if (h.mult) h.mult = 1;
+    r.onend = () => { if (this.on && this.rec === r) { this.done = {}; try { r.start(); } catch {} } };
+    this.rec = r; this.h = h; this.on = true; this.q = []; this.done = {}; if (h.mult) h.mult = 1;
     try { r.start(); toast(h.hint || 'Listening…'); } catch {}
     App.rerender();
   },
@@ -202,14 +214,14 @@ const InspVoice = {
   hint: 'Say the criterion and/or the weight: "good 72", "oxidised 68". Say "delete" to undo.',
   ctx() { const v = App.view, st = v?.st, lot = v?.rec, ins = lot?.inspections?.[st?.edit]; return ins && ins.phase === 'count' ? { st, lot, ins } : null; },
   dict(lot, ins) { return [{ k: 'ok', l: 'Good' }, ...inspCats(lot, ins.type)].map((d) => ({ k: d.k, words: [...new Set([d.l.toLowerCase().replace(/\(.*?\)/g, '').trim(), (SHORT[d.k] || '').toLowerCase(), ...(VOICE_CAT_SYN[d.k] || [])].filter(Boolean))] })); },
-  interim(t) { const n = voiceNums(voiceNorm(t)).pop(), i = $('#iwt'); if (n && i && !Voice.busy) { i.value = n.v; i.classList.add('vinterim'); } },
-  final(t) {
-    const c = this.ctx(); if (!c) return Voice.stop();
-    const T = voiceNorm(t);
-    if (VOICE_UNDO.test(T)) { const f = c.ins.fish.pop(); if (f) { toast(`Removed: ${fishTag(c.lot, f)}${f.w != null ? ' ' + f.w + ' g' : ''}`); c.st.flashRec = true; App.dirty(); App.rerender(); } return; }
+  pend: null,
+  interim(t) { const n = voiceNums(voiceNorm(t)).pop(); this.pend = n ? n.v : null; this.showPend(); },
+  showPend() { const i = $('#iwt'); if (i && this.pend != null && Voice.on) { i.value = this.pend; i.classList.add('vinterim'); } },
+  undo() { const c = this.ctx(); if (!c) return; const f = c.ins.fish.pop(); if (f) { toast(`Removed: ${fishTag(c.lot, f)}${f.w != null ? ' ' + f.w + ' g' : ''}`); c.st.flashRec = true; App.dirty(); App.rerender(); } },
+  parse(T) {
+    const c = this.ctx(); if (!c) return null;
     const ev = voiceEvents(T, this.dict(c.lot, c.ins));
-    if (!ev.length) { toast(`Heard "${t}"`); return; }
-    Voice.push(ev.map((e, j) => ({ ...e, h: 'insp', qty: e.t === 'n' && ev[j + 1]?.t === 'c' && Number.isInteger(e.v) && e.v <= 50 })));
+    return ev.map((e, j) => ({ ...e, h: 'insp', qty: e.t === 'n' && ev[j + 1]?.t === 'c' && Number.isInteger(e.v) && e.v <= 50 }));
   },
   mult: 1,
   step(e) {
@@ -219,46 +231,42 @@ const InspVoice = {
     if (e.t === 'c') {
       if (st.sp !== 0 && st.sp !== 2) st.sp = 0;
       st.cat = e.k;
-      if (counting) { const q = this.mult; this.mult = 1; for (let n = 0; n < q; n++) ins.fish.push({ s: 0, c: e.k }); st.flashRec = true; st.pulse = `.ct-b[data-k="${e.k}"]`; App.dirty(); App.rerender(); return 120; }
+      if (counting) { const q = this.mult; this.mult = 1; for (let n = 0; n < q; n++) ins.fish.push({ s: 0, c: e.k }); st.flashRec = true; st.pulse = `.ct-b[data-k="${e.k}"]`; App.dirty(); App.rerender(); return 30; }
       App.rerender(); return 0;
     }
     /* count only: a number before a criterion is a quantity ("3 good") */
     if (counting) { if (e.qty) this.mult = e.v; return 0; }
-    st.buf = String(e.v); const i = $('#iwt'); if (i) { i.value = e.v; i.classList.remove('vinterim'); i.classList.add('vheard'); }
-    return new Promise((r) => setTimeout(() => { st.flashRec = true; recordFish(lot, ins, st); r(60); }, 150));
+    this.pend = null; st.buf = String(e.v); const i = $('#iwt'); if (i) { i.value = e.v; i.classList.remove('vinterim'); i.classList.add('vheard'); }
+    return new Promise((r) => setTimeout(() => { st.flashRec = true; recordFish(lot, ins, st); r(20); }, 120));
   },
 };
 /* BR: "12", "15 plus" / "above 15" = 15+ ; "delete" clears the previous fish */
 const BellyVoice = {
   hint: 'Say the belly resistance of each fish: "7", "12", "15 plus". Say "delete" to undo.',
-  final(t) {
-    const v = App.view, lot = v?.rec; if (!lot?.belly || !/-belly$/.test(location.hash)) return Voice.stop();
-    const T = voiceNorm(t);
-    if (VOICE_UNDO.test(T)) { const st = v.st, B = lot.belly; const j = Math.max(0, st.cur - 1); if (B.values[st.cur] == null && j !== st.cur) st.cur = j; B.values[st.cur] = null; App.dirty(); App.rerender(); return; }
+  undo() { const v = App.view, lot = v?.rec; if (!lot?.belly) return; const st = v.st, B = lot.belly; const j = Math.max(0, st.cur - 1); if (B.values[st.cur] == null && j !== st.cur) st.cur = j; B.values[st.cur] = null; App.dirty(); App.rerender(); },
+  parse(T) {
+    const lot = App.view?.rec; if (!lot?.belly || !/-belly$/.test(location.hash)) return null;
     const plus = / ((?:[^ +]+ ?)?\+|(?:[^ ]+ )?plus|(?:above|over|more than|au dessus de|au dessus|plus de|lebih)(?: [^ ]+)?) /;
     const evs = []; let rest = T;
     let m; while ((m = plus.exec(rest))) { evs.push({ i: m.index + (T.length - rest.length), v: BELLY_MAX, h: 'br' }); rest = rest.slice(0, m.index) + ' ' + '#'.repeat(m[0].length - 2) + ' ' + rest.slice(m.index + m[0].length); }
     voiceNums(rest).forEach((n) => { if (Number.isInteger(n.v) && n.v >= 0) evs.push({ i: n.i, v: Math.min(BELLY_MAX, n.v), h: 'br' }); });
-    if (!evs.length) { toast(`Heard "${t}"`); return; }
-    Voice.push(evs.sort((a, b) => a.i - b.i));
+    return evs.sort((a, b) => a.i - b.i);
   },
-  step(e) { const v = App.view; if (e.h !== 'br' || !v?.actions?.bval) return 0; const at = v.st.cur; v.actions.bval({ dataset: { n: e.v } }); flash($$('.bstrip button')[at]); return 120; },
+  step(e) { const v = App.view; if (e.h !== 'br' || !v?.actions?.bval) return 0; const at = v.st.cur; v.actions.bval({ dataset: { n: e.v } }); flash($$('.bstrip button')[at]); return 30; },
 };
 /* feed: "small", "3 large", "extra large" */
 const FeedVoice = {
   hint: 'Say the feed size: "small", "medium", "3 large", "extra large". Say "delete" to undo.',
   dict: [{ k: 'S', words: ['small', 's', 'petit', 'kecil'] }, { k: 'M', words: ['medium', 'm', 'moyen', 'sedang'] }, { k: 'L', words: ['large', 'l', 'big', 'grand', 'besar'] }, { k: 'XL', words: ['extra large', 'xl', 'x l', 'very large', 'très grand'] }],
   last: null,
-  final(t) {
-    const lot = App.view?.rec; if (!lot?.assessment || !/-assessment$/.test(location.hash)) return Voice.stop();
-    const T = voiceNorm(t);
-    if (VOICE_UNDO.test(T)) { if (this.last && lot.assessment.feed[this.last] > 0) { lot.assessment.feed[this.last]--; App.dirty(); App.rerender(); } return; }
+  undo() { const lot = App.view?.rec; if (this.last && lot?.assessment?.feed?.[this.last] > 0) { lot.assessment.feed[this.last]--; App.dirty(); App.rerender(); } },
+  parse(T) {
+    const lot = App.view?.rec; if (!lot?.assessment || !/-assessment$/.test(location.hash)) return null;
     const ev = voiceEvents(T, this.dict), out = []; let mult = 1;
     ev.forEach((e) => { if (e.t === 'n') { if (Number.isInteger(e.v) && e.v <= 50) mult = e.v; return; } out.push({ k: e.k, mult, h: 'feed' }); mult = 1; });
-    if (!out.length) { toast(`Heard "${t}"`); return; }
-    Voice.push(out);
+    return out;
   },
-  step(e) { if (e.h !== 'feed') return 0; const A = App.view.rec.assessment; A.feed[e.k] = (A.feed[e.k] || 0) + e.mult; this.last = e.k; App.dirty(); App.rerender(); flash($$('.feedrow')[['S', 'M', 'L', 'XL'].indexOf(e.k)]); return 120; },
+  step(e) { if (e.h !== 'feed') return 0; const A = App.view.rec.assessment; A.feed[e.k] = (A.feed[e.k] || 0) + e.mult; this.last = e.k; App.dirty(); App.rerender(); flash($$('.feedrow')[['S', 'M', 'L', 'XL'].indexOf(e.k)]); return 30; },
 };
 window.addEventListener('hashchange', () => { if (Voice.on) Voice.stop(false); });
 function inspCss() { if (!document.getElementById('insp-css')) { const e = document.createElement('style'); e.id = 'insp-css'; e.textContent = INSP_CSS; document.head.appendChild(e); } }

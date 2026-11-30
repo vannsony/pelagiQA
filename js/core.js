@@ -1,7 +1,7 @@
 /* DENIS QA — core: storage, routing, binding, dialogs, shared widgets */
 'use strict';
 const APP_NAME = 'pelagiQA';
-const APP_VERSION = 'v4.25';
+const APP_VERSION = 'v4.26';
 
 /* ================= utilities ================= */
 /* single-file build: images are embedded in window.ASSETS and swapped in after each render */
@@ -163,7 +163,7 @@ const Busy = {
     let e = document.getElementById('busy');
     if (!e) {
       e = document.createElement('div'); e.id = 'busy'; e.setAttribute('role', 'progressbar'); e.setAttribute('aria-valuemin', '0'); e.setAttribute('aria-valuemax', '100');
-      e.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(15,42,92,.35);display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity .15s';
+      e.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(15,42,92,.35);display:flex;align-items:center;justify-content:center;opacity:1';
       e.innerHTML = '<div style="background:#fff;border-radius:16px;padding:18px 20px;width:min(300px,80vw);box-shadow:0 10px 30px rgba(15,42,92,.3);font-family:inherit"><div class="busy-l" style="font-weight:700;color:#0F2A5C;font-size:15px;margin-bottom:10px"></div><div style="height:12px;border-radius:6px;background:#E6EDF8;overflow:hidden"><i class="busy-b" style="display:block;height:100%;width:0;background:#2567CF;border-radius:6px;transition:width .25s"></i></div><div class="busy-p" style="text-align:right;font-size:13px;font-weight:700;color:#2567CF;margin-top:6px">0%</div></div>';
       document.body.appendChild(e);
     }
@@ -171,12 +171,13 @@ const Busy = {
   },
   show(label = 'Please wait…') {
     const e = this.el(); this.k++; e.querySelector('.busy-l').textContent = label; this.on = true; this.p = 0; this.set(8);
-    requestAnimationFrame(() => { e.style.opacity = '1'; });
+    e.style.transition = 'none'; e.style.opacity = '1';
     clearInterval(this.t); this.t = setInterval(() => { if (this.p < 90) this.set(this.p + Math.max(1, (90 - this.p) / 12)); }, 120);
   },
   set(p) { if (!this.on) return; this.p = Math.max(this.p, Math.min(100, p)); const e = this.el(); e.querySelector('.busy-b').style.width = this.p + '%'; e.querySelector('.busy-p').textContent = Math.round(this.p) + '%'; e.setAttribute('aria-valuenow', Math.round(this.p)); },
-  frame: () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 16))),
-  done() { if (!this.on) return; clearInterval(this.t); this.set(100); const e = this.el(), k = this.k; setTimeout(() => { if (k !== this.k) return; e.style.opacity = '0'; this.on = false; setTimeout(() => { if (k === this.k && e.style.opacity === '0') e.remove(); }, 160); }, 180); },
+  /* two animation frames: the window is really painted before the heavy work blocks the phone */
+  frame: () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 0)))),
+  done() { if (!this.on) return; clearInterval(this.t); this.set(100); const e = this.el(), k = this.k; setTimeout(() => { if (k !== this.k) return; e.style.transition = 'opacity .15s'; e.style.opacity = '0'; this.on = false; setTimeout(() => { if (k === this.k && e.style.opacity === '0') e.remove(); }, 160); }, 180); },
   async run(label, fn) { this.show(label); await this.frame(); try { return await fn((p) => this.set(p)); } finally { this.done(); } },
 };
 const FEATURES = { cli: false, parasite: false, histamine: false, legacyQC: false, cutDefects: false, login: false, freezing: false, lotExtras: false, allocation: false }; /* legacyQC: old Distribution / Online QC / Defrost tabs (replaced by Inspection) */
@@ -419,7 +420,7 @@ const App = {
   },
   async _render() {
     await this.flush(); /* save pending edits before the next screen reads the record */
-    Busy.set(20);
+    Busy.set(35); if (Busy.on) await Busy.frame();
     closeModal(); closePop(); document.getElementById('floatbar')?.remove();
     const r = location.hash.slice(1) || 'home';
     if (r !== this.cur) { this.prev = this.cur; this.cur = r; }
