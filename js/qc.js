@@ -180,8 +180,8 @@ function tabbar(lot, cur) {
 function lotSheet(lot) {
   openSheet([
     { label: 'Comment', color: '#3b6fd1', icon: I.comment, fn: () => commentsModal(lot, 'lots') },
-    ...(App.can('lotStatus') ? [{ label: 'Lot status', color: '#8e3fb0', icon: I.status, fn: () => App.go(`lot-${lot.id}-status`) }] : []),
-    { label: 'Lot report', color: '#f39324', icon: I.report, fn: () => App.go(`lotreport-${lot.id}`) },
+    ...(App.can('lotStatus') ? [{ label: 'Lot status', color: '#8e3fb0', icon: I.status, busy: 'Checking the lot data…', fn: () => App.go(`lot-${lot.id}-status`) }] : []),
+    { label: 'Lot report', color: '#f39324', icon: I.report, busy: 'Preparing the lot report…', fn: () => App.go(`lotreport-${lot.id}`) },
     { label: 'PDF report (A4)', color: '#c62828', icon: I.report, fn: async () => { await App.flush(); lotPdfOut(lot); } },
     { label: 'Send lot data', color: '#0a8f6a', icon: '<svg viewBox="0 0 24 24"><path d="M2 21 23 12 2 3v7l15 2-15 2z"/></svg>', fn: async () => { await App.flush(); sendLotNow(lot); } },
     ...(App.can('newLot', true) ? [{ label: 'Duplicate', color: '#2e9a47', icon: '<svg viewBox="0 0 24 24"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14c0 1.1.9 2 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2zm0 16H8V7h11z"/></svg>', fn: () => duplicateLot(lot) }] : []),
@@ -832,7 +832,8 @@ function sigBlock(lot) {
        <div class="row" style="gap:8px;margin-top:8px"><button class="btn light" data-act="sigclr">Clear</button><button class="btn sp" data-act="sigok">Validate signature</button></div>
        <p class="hint" style="margin:6px 0 0">Signed as <b>${esc(fullName(App.user))}</b> (inspector name, ⋮ menu on Home). Date and time are added automatically.</p>`) + sigHistory(lot);
 }
-function sigInit() {}
+/* the signature box blocks page scrolling only inside itself (a document-wide blocking touch listener slowed every tap) */
+function sigInit() { $$('.sigwrap').forEach((w) => { if (w.dataset.ti) return; w.dataset.ti = 1; ['touchstart', 'touchmove'].forEach((t) => w.addEventListener(t, (e) => e.preventDefault(), { passive: false })); }); }
 (() => {
   let cv = null, g = null, lx = 0, ly = 0, pid = null;
   const pt = (e) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height]; };
@@ -851,7 +852,6 @@ function sigInit() {}
   const end = (e) => { if (cv && (e.pointerId === pid || e.type === 'pointercancel')) { cv = null; pid = null; } };
   document.addEventListener('pointerup', end, true); document.addEventListener('pointercancel', end, true);
   /* stop the page from scrolling while the finger is in the signature box */
-  ['touchstart', 'touchmove'].forEach((t) => document.addEventListener(t, (e) => { if (e.target.closest?.('.sigpad, .sigwrap')) e.preventDefault(); }, { passive: false }));
 })();
 /* crop the drawing to its ink and keep it small (PNG, transparent) */
 function sigTrim(c) {
@@ -893,8 +893,9 @@ function lotAudit(lot) {
   }
   return out;
 }
-function auditGate(lot, decision) {
+function auditGate(lot, decision, beforeModal) {
   const items = lotAudit(lot);
+  if (items.length && beforeModal) beforeModal();
   if (!items.length) { lot.audit = { at: new Date().toISOString(), decision, clean: true }; return Promise.resolve(true); }
   return new Promise((res) => {
     const done = new Set();

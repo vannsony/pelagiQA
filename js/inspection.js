@@ -183,6 +183,7 @@ const Voice = {
        the last one waits for the next word (a "7" may still become "72") or for the end of the phrase */
     r.onresult = (e) => {
       for (let i = e.resultIndex; i < e.results.length; i++) {
+        this.kick();
         const t = e.results[i][0].transcript, fin = e.results[i].isFinal, T = voiceNorm(t), h = this.h; if (!h) return;
         if (VOICE_UNDO.test(T)) { if (fin && !this.done[i + '/u']) { this.done[i + '/u'] = 1; this.q = []; h.undo?.(); } continue; }
         const ev = h.parse(T); if (ev === null) { this.stop(); return; }
@@ -193,11 +194,14 @@ const Voice = {
     };
     r.onerror = (e) => { if (/not-allowed|service-not-allowed|audio-capture/.test(e.error)) { this.on = false; toast('Microphone not available'); App.rerender(); } };
     r.onend = () => { if (this.on && this.rec === r) { this.done = {}; try { r.start(); } catch {} } };
-    this.rec = r; this.h = h; this.on = true; this.q = []; this.done = {}; if (h.mult) h.mult = 1;
+    this.rec = r; this.h = h; this.on = true; this.q = []; this.done = {}; if (h.mult) h.mult = 1; this.kick();
     try { r.start(); toast(h.hint || 'Listening…'); } catch {}
     App.rerender();
   },
-  stop(re = true) { this.on = false; this.q = []; const r = this.rec; this.rec = null; try { r?.stop(); } catch {} if (re && App.view) App.rerender(); },
+  /* the microphone keeps the phone awake: it switches itself off after 30 s without speech, or when the screen goes off / app is left */
+  idle: 30000, it: null,
+  kick() { clearTimeout(this.it); this.it = setTimeout(() => { if (this.on) { this.stop(); toast('Voice input off — no speech for 30 s'); } }, this.idle); },
+  stop(re = true) { clearTimeout(this.it); this.on = false; this.q = []; const r = this.rec; this.rec = null; try { r?.stop(); } catch {} if (re && App.view) App.rerender(); },
   /* events are played one by one, with a very short visual step so the screen keeps up with ~1.5 fish / s */
   push(evts) { this.q.push(...evts); this.play(); },
   async play() {
@@ -269,6 +273,7 @@ const FeedVoice = {
   step(e) { if (e.h !== 'feed') return 0; const A = App.view.rec.assessment; A.feed[e.k] = (A.feed[e.k] || 0) + e.mult; this.last = e.k; App.dirty(); App.rerender(); flash($$('.feedrow')[['S', 'M', 'L', 'XL'].indexOf(e.k)]); return 30; },
 };
 window.addEventListener('hashchange', () => { if (Voice.on) Voice.stop(false); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && Voice.on) Voice.stop(); });
 function inspCss() { if (!document.getElementById('insp-css')) { const e = document.createElement('style'); e.id = 'insp-css'; e.textContent = INSP_CSS; document.head.appendChild(e); } }
 function recordFish(lot, ins, st, fromInput) {
   const counting = isCounting(ins) && st.sp !== 2;

@@ -1,7 +1,7 @@
 /* DENIS QA — core: storage, routing, binding, dialogs, shared widgets */
 'use strict';
 const APP_NAME = 'pelagiQA';
-const APP_VERSION = 'v4.26';
+const APP_VERSION = 'v4.27';
 
 /* ================= utilities ================= */
 /* single-file build: images are embedded in window.ASSETS and swapped in after each render */
@@ -180,6 +180,14 @@ const Busy = {
   done() { if (!this.on) return; clearInterval(this.t); this.set(100); const e = this.el(), k = this.k; setTimeout(() => { if (k !== this.k) return; e.style.transition = 'opacity .15s'; e.style.opacity = '0'; this.on = false; setTimeout(() => { if (k === this.k && e.style.opacity === '0') e.remove(); }, 160); }, 180); },
   async run(label, fn) { this.show(label); await this.frame(); try { return await fn((p) => this.set(p)); } finally { this.done(); } },
 };
+(() => {
+  const st = document.createElement('style');
+  st.textContent = '.tap-down{filter:brightness(.88);transform:scale(.97);transition:none!important}.sheet .opts button.tap-down,.tabbar button.tap-down,.drawer button.tap-down{background:#DCE6F7!important}';
+  document.head.appendChild(st);
+  let el = null; const up = () => { if (el) { const e = el; el = null; setTimeout(() => e.classList.remove('tap-down'), 120); } };
+  document.addEventListener('pointerdown', (e) => { const b = e.target.closest?.('button, [data-act], .btn, a'); if (b && !b.closest('.sigpad, .keypad')) { el = b; b.classList.add('tap-down'); } }, { passive: true });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach((t) => document.addEventListener(t, up, { passive: true }));
+})();
 const FEATURES = { cli: false, parasite: false, histamine: false, legacyQC: false, cutDefects: false, login: false, freezing: false, lotExtras: false, allocation: false }; /* legacyQC: old Distribution / Online QC / Defrost tabs (replaced by Inspection) */
 /* ---------- inspection criteria (calculation sheet): code, icon, description, default rejection value (% of the category that is unusable) and border value (% above which the lot is pre-classified as rejected) ---------- */
 const CRIT = [
@@ -414,7 +422,7 @@ const App = {
   async render() {
     const r0 = location.hash.slice(1) || 'home', heavy = BUSY_ROUTES.test(r0);
     /* heavy screens (report, status, summary) get a wait window at once; any other screen only if it takes > 300 ms */
-    const bt = heavy ? (Busy.show(BUSY_LABEL(r0)), null) : setTimeout(() => Busy.show('Loading…'), 300);
+    const bt = heavy ? (Busy.on ? null : (Busy.show(BUSY_LABEL(r0)), null)) : Busy.on ? null : setTimeout(() => Busy.show('Loading…'), 300);
     if (heavy) await Busy.frame();
     try { return await this._render(); } finally { clearTimeout(bt); Busy.done(); }
   },
@@ -614,7 +622,7 @@ function promptBox(title, label, val = '', o = {}) {
 }
 function openSheet(items) {
   Modal.opts = { body: () => '' }; Modal.actions = { close: closeModal, bgclose: (el, ev) => { if (ev.target === el) closeModal(); }, noop() {} };
-  items.forEach((it, i) => (Modal.actions['s' + i] = () => { closeModal(); it.fn(); }));
+  items.forEach((it, i) => (Modal.actions['s' + i] = async () => { if (it.busy) { Busy.show(it.busy); closeModal(); await Busy.frame(); } else closeModal(); it.fn(); }));
   $('#modal-root').innerHTML = `<div class="backdrop sheet-wrap" data-act="bgclose"><div class="sheet" data-act="noop"><div class="opts">${items.map((it, i) => `<button data-act="s${i}"><span class="ic" style="background:${it.color}">${it.icon}</span>${esc(it.label)}</button>`).join('')}</div><button class="cancel" data-act="close">Cancel</button></div></div>`;
 }
 function openDrawer(title, items, current) {
