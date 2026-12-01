@@ -252,3 +252,8 @@ V#.## = major . build (+0.01 per delivered build). History: V1.00–V1.05 (Justi
 - Wait window painted at once (no fade-in, two frames before the heavy work), with a step after saving, so the lot report / status no longer look frozen before the bar appears.
 - Voice acts while you speak: each criterion/weight already followed by another word is recorded immediately; the last one waits for the next word or the end of the phrase. Shorter on-screen steps.
 - Heard weight preview no longer italic/truncated, stays visible while the screen updates.
+
+## v4.27
+- Lot report / Lot status (More menu) and the decision buttons open the wait window in the same tap; every button shows a pressed state on touch-down.
+- Signature box touch blocking scoped to the box only (a page-wide blocking touch listener slowed taps everywhere).
+- Microphone switches itself off after 30 s without speech and when the screen turns off or the app is left, so the phone can sleep.
