@@ -265,3 +265,6 @@ V#.## = major . build (+0.01 per delivered build). History: V1.00–V1.05 (Justi
 - Screen stays on while the app is open (Wake Lock), switchable in Settings.
 - Voice made more reliable: fresh recogniser on each restart, watchdog for a microphone that did not start, amber mic while (re)starting / red while listening, Android duplicate results filtered, on-device recognition used when the phone offers it, criterion words given as hints, auto-off after 2 min of silence.
 - Size distribution: percentages with 1 decimal; tap a bar to see its pieces, % pieces, % weight and criteria.
+
+## v4.29
+- Lot Size as buttons (CLUB, JITNEY, SO & TOWER, TALL, BO, BUFFET DC, OCEAN RUN, GRADED) with an "Other size" box; Grade as buttons P, A, B, C, -.

@@ -46,6 +46,11 @@ const LOT_SECTIONS = [
   { k: 'thawing', l: 'Defrost', title: 'Defrost', ic: 'nav-thawing', svg: 'thermo', perm: 'thawing', f: 'legacyQC' },
 ].filter((s) => !s.f || FEATURES[s.f]);
 /* next section in the order of the bottom bar: Lot → Inspection → BR → Visual → lot report */
+/* buttons for the usual values, with an optional free-text box for any other one */
+function chipsOther(path, label, rec, opts, otherPh) {
+  const v = path.split('.').reduce((o, k) => o?.[k], rec) || '', other = v && !opts.includes(v);
+  return `<div class="f"><span>${esc(label)}</span><div class="chips choice">${opts.map((x) => `<button type="button" class="chip ${x === v ? 'on' : ''}" data-act="setv" data-path="${path}" data-val="${esc(x)}">${esc(x)}</button>`).join('')}</div>${otherPh ? `<input data-bind="${path}" value="${other ? esc(v) : ''}" placeholder="${esc(otherPh)}" autocomplete="off" style="margin-top:6px">` : ''}</div>`;
+}
 function nextSecBtn(cur) {
   const i = LOT_SECTIONS.findIndex((s) => s.k === cur), nx = LOT_SECTIONS[i + 1];
   return `<div class="pad"><button class="btn block" ${nx ? `data-act="tab" data-k="${nx.k}">Next: ${esc(nx.title)} ›` : `data-act="go" data-to="lotreport-${App.view?.rec?.id || ''}">Next: lot report & decision ›`}</button></div>`;
@@ -225,7 +230,7 @@ QCS.lotid = {
       calc: (r) => { const e = $('[data-mcalc=t]'); if (e) e.textContent = fmt((num(r.qtyUnit) || 0) * (num(r.units) || 0), 0, ' kg'); },
     }, lot);
     if (!FEATURES.lotExtras) {
-      return `${sec('gen', 'Lot', `<div class="grid2">${F.text('lotNumber', 'Lot number', lot, { req: 1 })}${F.date('productionDate', 'Production date', lot)}</div>${F.text('lotId.producer', 'Producer', lot)}${F.choice('lotId.fishType', 'Fish type', lot, REF.fishTypes)}${F.choice('lotId.productType', 'Product type', lot, REF.productTypes)}<div class="grid2">${F.text('lotId.size', 'Size', lot, { ph: 'e.g. 16-20 pcs/kg' })}${F.text('lotId.grade', 'Grade', lot)}</div>${F.area('lotId.comment', 'Comment', lot)}`)}
+      return `${sec('gen', 'Lot', `<div class="grid2">${F.text('lotNumber', 'Lot number', lot, { req: 1 })}${F.date('productionDate', 'Production date', lot)}</div>${F.text('lotId.producer', 'Producer', lot)}${F.choice('lotId.fishType', 'Fish type', lot, REF.fishTypes)}${F.choice('lotId.productType', 'Product type', lot, REF.productTypes)}${chipsOther('lotId.size', 'Size', lot, REF.sizes, 'Other size…')}${chipsOther('lotId.grade', 'Grade', lot, ['P', 'A', 'B', 'C', '-'], null)}${F.area('lotId.comment', 'Comment', lot)}`)}
     ${sec('boat', 'Boat & fishing', `${F.text('lotId.boat', 'Boat name (optional)', lot)}${F.choice('lotId.fishing', 'Fishing (optional)', lot, REF.fishingTypes)}${F.text('lotId.unloading.port', 'Unloading place (optional)', lot)}`, false, '<span class="opt-tag">optional</span>')}
     ${sec('qty', 'Quantity', `${F.choice('lotId.quantity.unitType', 'Type of unit', lot, REF.unitTypes)}<div class="grid2">${F.num('lotId.quantity.perUnit', 'Invoiced weight/unit (kg)', lot)}${F.num('lotId.quantity.units', 'Number of units', lot)}</div>
       <div class="f"><span>Blocks per unit</span><div class="seg wnseg">${[1, 2, 3, 4].map((n) => `<button type="button" class="${(num(lot.lotId.quantity.blocksPerUnit) || 1) === n ? 'on' : ''}" data-act="setv" data-path="lotId.quantity.blocksPerUnit" data-val="${n}">${n}</button>`).join('')}</div></div>
