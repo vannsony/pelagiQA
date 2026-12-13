@@ -1,7 +1,7 @@
 /* DENIS QA — core: storage, routing, binding, dialogs, shared widgets */
 'use strict';
 const APP_NAME = 'pelagiQA';
-const APP_VERSION = 'v4.27';
+const APP_VERSION = 'v4.28';
 
 /* ================= utilities ================= */
 /* single-file build: images are embedded in window.ASSETS and swapped in after each render */
@@ -188,6 +188,16 @@ const Busy = {
   document.addEventListener('pointerdown', (e) => { const b = e.target.closest?.('button, [data-act], .btn, a'); if (b && !b.closest('.sigpad, .keypad')) { el = b; b.classList.add('tap-down'); } }, { passive: true });
   ['pointerup', 'pointercancel', 'pointerleave'].forEach((t) => document.addEventListener(t, up, { passive: true }));
 })();
+/* keep the screen on while the app is open (setting "pq-awake", on by default) */
+const Awake = {
+  lock: null,
+  want: () => localStorage.getItem('pq-awake') !== '0',
+  async get() { if (!this.want() || !('wakeLock' in navigator) || document.hidden || (this.lock && !this.lock.released)) return; try { this.lock = await navigator.wakeLock.request('screen'); } catch {} },
+  rel() { try { this.lock?.release(); } catch {} this.lock = null; },
+};
+document.addEventListener('visibilitychange', () => { if (!document.hidden) Awake.get(); });
+document.addEventListener('pointerdown', () => { if (!Awake.lock || Awake.lock.released) Awake.get(); }, { passive: true });
+window.addEventListener('load', () => Awake.get());
 const FEATURES = { cli: false, parasite: false, histamine: false, legacyQC: false, cutDefects: false, login: false, freezing: false, lotExtras: false, allocation: false }; /* legacyQC: old Distribution / Online QC / Defrost tabs (replaced by Inspection) */
 /* ---------- inspection criteria (calculation sheet): code, icon, description, default rejection value (% of the category that is unusable) and border value (% above which the lot is pre-classified as rejected) ---------- */
 const CRIT = [

@@ -257,3 +257,11 @@ V#.## = major . build (+0.01 per delivered build). History: V1.00–V1.05 (Justi
 - Lot report / Lot status (More menu) and the decision buttons open the wait window in the same tap; every button shows a pressed state on touch-down.
 - Signature box touch blocking scoped to the box only (a page-wide blocking touch listener slowed taps everywhere).
 - Microphone switches itself off after 30 s without speech and when the screen turns off or the app is left, so the phone can sleep.
+
+## v4.28
+- Photo before inspection: new first step of each inspection (block/carton as received), skippable; in the report and PDF.
+- Acknowledgment on every fish: vibration + short beep (beep also on iPhone); distinct sounds for count +1, undo, error and "weighing done". Beep can be switched off in Settings.
+- Lot: new fields Size, Grade and Comment (Lot section), shown on the report and PDF.
+- Screen stays on while the app is open (Wake Lock), switchable in Settings.
+- Voice made more reliable: fresh recogniser on each restart, watchdog for a microphone that did not start, amber mic while (re)starting / red while listening, Android duplicate results filtered, on-device recognition used when the phone offers it, criterion words given as hints, auto-off after 2 min of silence.
+- Size distribution: percentages with 1 decimal; tap a bar to see its pieces, % pieces, % weight and criteria.

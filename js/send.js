@@ -154,7 +154,8 @@ App.route(/^send-settings$/, async () => {
   return {
     rec: cfg,
     save: async () => { await saveSpecs(); },
-    render: () => `<div class="screen">${topbar('Automatic sending', { save: true })}<div class="pad">
+    render: () => `<div class="screen">${topbar('Settings & sending', { save: true })}<div class="pad">
+      <div class="card"><h4 class="vh" style="margin-top:0">Phone</h4>${[['pq-awake', 'Keep the screen on while the app is open'], ['pq-beep', 'Beep on each fish recorded (vibration is always on where the phone allows it)']].map(([k, l]) => { const on = localStorage.getItem(k) !== '0'; return `<button type="button" class="chk ${on ? 'on' : ''}" data-act="pqtog" data-k="${k}" style="display:flex;gap:10px;align-items:center;width:100%;text-align:left;border:0;background:none;padding:8px 0;font:inherit"><span style="flex:none;width:44px;height:26px;border-radius:13px;background:${on ? '#2567CF' : '#CBD5E1'};position:relative"><i style="position:absolute;top:3px;left:${on ? 21 : 3}px;width:20px;height:20px;border-radius:50%;background:#fff"></i></span><span>${l}</span></button>`; }).join('')}</div>
       <div class="card">${F.check('auto', 'Send the lot data when the lot status is set (accepted, conditional or rejected)', cfg, { rerender: 1 })}</div>
       <div class="card"><h4 class="vh" style="margin-top:0">Cloud folder — fully automatic</h4>
         ${F.text('webhook', 'Web-app URL (Google Apps Script, Power Automate…)', cfg, { ph: 'https://script.google.com/macros/s/…/exec', attrs: 'inputmode="url" autocomplete="off"' })}
@@ -167,6 +168,7 @@ App.route(/^send-settings$/, async () => {
     </div><div style="height:40px"></div></div>`,
     actions: {
       ...EditActions,
+      pqtog: (el) => { const k = el.dataset.k, on = localStorage.getItem(k) === '0'; localStorage.setItem(k, on ? '1' : '0'); if (k === 'pq-awake') on ? Awake.get() : Awake.rel(); if (k === 'pq-beep' && on) Haptic.ok(); App.rerender(); },
       sjtest: async () => {
         await App.flush(); if (!cfg.webhook) return toast('Enter the web-app URL first');
         try { await postJson(cfg.webhook, { app: APP_NAME, format: 'test', fileName: `pelagiQA_test_${today()}.json`, sent: new Date().toISOString(), by: fullName(App.user) }); toast('Test sent — check the folder'); }
