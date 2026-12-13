@@ -267,4 +267,4 @@ V#.## = major . build (+0.01 per delivered build). History: V1.00–V1.05 (Justi
 - Size distribution: percentages with 1 decimal; tap a bar to see its pieces, % pieces, % weight and criteria.
 
 ## v4.29
-- Lot Size as buttons (CLUB, JITNEY, SO & TOWER, TALL, BO, BUFFET DC, OCEAN RUN, GRADED) with an "Other size" box; Grade as buttons P, A, B, C, -.
+- Lot Size: free field; every new entry becomes a button (the selected one highlighted), hold a button to delete it. Grade as buttons P, A, B, C, -.

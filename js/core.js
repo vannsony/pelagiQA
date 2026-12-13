@@ -348,9 +348,9 @@ const Hist = {
     this.save();
   },
   remove(key, v) { const d = this.load(); d[key] = (d[key] || []).filter((x) => x !== v); this.save(); },
-  chips(path, cur) {
-    const k = this.key(path), list = this.get(path).filter((x) => x !== String(cur ?? '')).slice(0, 8);
-    return list.length ? `<div class="hchips">${list.map((x) => { const own = this.custom(path, x); return `<button type="button" class="${own ? 'own' : 'base'}" data-act="hpick" data-val="${esc(x)}" ${own ? `data-hk="${esc(k)}"` : ''}>${esc(x)}</button>`; }).join('')}</div>` : '';
+  chips(path, cur, all) {
+    const k = this.key(path), list = (all ? this.get(path) : this.get(path).filter((x) => x !== String(cur ?? ''))).slice(0, all ? 12 : 8);
+    return list.length ? `<div class="hchips">${list.map((x) => { const own = this.custom(path, x); return `<button type="button" class="${own ? 'own' : 'base'} ${all && x === String(cur ?? '') ? 'on' : ''}" data-act="hpick" data-val="${esc(x)}" ${own ? `data-hk="${esc(k)}"` : ''}>${esc(x)}</button>`; }).join('')}</div>` : '';
   },
   /* first start: learn from the lots and readings already on the phone */
   async seed() {
@@ -534,7 +534,7 @@ const F = {
     const h = o.hist !== false && (o.num ? Hist.numOn(path) : Hist.on(path));
     const f = `<label class="f ${o.cls || ''}"><span>${esc(label)}${o.req ? ' *' : ''}</span><input ${o.type ? `type="${o.type}"` : ''} ${o.num ? 'inputmode="decimal" data-type="num"' : ''} data-bind="${path}" value="${esc(v)}" ${h ? `data-hist="${Hist.key(path)}"` : ''} ${o.ph ? `placeholder="${esc(o.ph)}"` : ''} ${o.attrs || ''}></label>`;
     if (!h) return f;
-    return `<div class="fh">${f}${Hist.chips(path, v)}</div>`;
+    return `<div class="fh">${f}${Hist.chips(path, v, o.histAll)}${o.histAll && Hist.get(path).length ? '<p class="hint" style="margin:2px 0 0">Each new entry becomes a button. Hold a button to delete it.</p>' : ''}</div>`;
   },
   num(path, label, rec, o = {}) { return F.text(path, label, rec, { ...o, num: true }); },
   /* temperature that is normally below zero: the minus sign is already there (tap it to switch to +) */
