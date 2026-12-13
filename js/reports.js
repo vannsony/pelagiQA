@@ -138,6 +138,7 @@ function lotPhotos(lot) {
   const out = [], seen = new Set();
   const insN = (p) => { const m = /^inspections\.(\d+)/.exec(p); return m ? `Inspection #${+m[1] + 1}` : ''; };
   const cap = (p, parent, root) => {
+    if (/^inspections\.\d+\.prePhoto$/.test(p)) return `${insN(p)} · before inspection`;
     if (/^inspections\.\d+\.blockPhoto$/.test(p)) return `${insN(p)} · inspected block (good / discrepancies)`;
     if (/^inspections\.\d+\.photos\.\d+\.img$/.test(p)) return `${insN(p)} · picture ${+p.split('.')[3] + 1}${parent?.comment ? ' — ' + parent.comment : ''}`;
     if (/^inspections\.\d+\.fish\.\d+/.test(p)) return `${insN(p)} · foreign matter${parent?.type ? ' — ' + parent.type : ''}`;
@@ -156,7 +157,7 @@ function lotPhotos(lot) {
     for (const [k, v] of Object.entries(o)) walk(v, p ? `${p}.${k}` : k, o);
   };
   walk(lot, '', null);
-  const rank = (x) => (/blockPhoto$/.test(x.path) ? 0 : /^inspections/.test(x.path) ? 1 : x.path === 'assessment.fatPhoto' ? 2 : x.path === 'assessment.feedPhoto' ? 3 : 4);
+  const rank = (x) => (/blockPhoto$/.test(x.path) ? 0 : /prePhoto$/.test(x.path) ? 0.5 : /^inspections/.test(x.path) ? 1 : x.path === 'assessment.fatPhoto' ? 2 : x.path === 'assessment.feedPhoto' ? 3 : 4);
   return out.sort((a, b) => rank(a) - rank(b));
 }
 /* quality performance: good + usable discrepancies (share × (1 − rejection)) + unusable (share × rejection) */
@@ -176,7 +177,7 @@ App.route(/^lotreport-(\w+)$/, async (id) => {
   const kp = lotKpis(lot);
   const rs = (title, body, note = '') => `<section class="rsec"><h3>${esc(title)}${note ? `<span>${note}</span>` : ''}</h3>${body}</section>`;
   const st = lot.status || 'in_progress';
-  const banner = `<div class="rbanner" style="--c:${STATUS_COL[st]}"><div class="rb-ic">${STATUS_RAG[st] ? VZ.icon[STATUS_RAG[st]] : '…'}</div><div><div class="rb-s">${statusLabel(st)}</div><div class="rb-d"><b>${esc(lot.lotNumber || 'Lot without number')}</b> · ${esc(L.producer || '–')} · ${fdate(lot.productionDate)}</div><div class="rb-d">${esc([L.fishType, L.productType, L.boat, L.fishing].filter(Boolean).join(' · '))}${lotQtyKg(lot) ? ' · ' + fmt(lotQtyKg(lot), 0, ' kg') : ''}</div></div></div>`;
+  const banner = `<div class="rbanner" style="--c:${STATUS_COL[st]}"><div class="rb-ic">${STATUS_RAG[st] ? VZ.icon[STATUS_RAG[st]] : '…'}</div><div><div class="rb-s">${statusLabel(st)}</div><div class="rb-d"><b>${esc(lot.lotNumber || 'Lot without number')}</b> · ${esc(L.producer || '–')} · ${fdate(lot.productionDate)}</div><div class="rb-d">${esc([L.fishType, L.productType, L.size ? 'size ' + L.size : '', L.grade ? 'grade ' + L.grade : '', L.boat, L.fishing].filter(Boolean).join(' · '))}${lotQtyKg(lot) ? ' · ' + fmt(lotQtyKg(lot), 0, ' kg') : ''}</div>${L.comment ? `<div class="rb-d" style="font-style:italic">“${esc(L.comment)}”</div>` : ''}</div></div>`;
   /* essentials only: key figures, inspections, assessment, belly, comments */
   const g = (key) => kp.find((k) => k.key === key);
   const kt = (x, l, sub) => `<div class="kt ${x.rag ? 'r-' + x.rag : ''}"><small>${l}</small><b>${x.v === null ? '–' : fmt(x.v, x.dec, x.unit === '%' ? '%' : '')}</b>${sub ? `<i>${sub}</i>` : ''}</div>`;

@@ -45,7 +45,7 @@ QCS.inspection = {
     const st = v.st, I = lot.inspections;
     if (st.edit !== undefined && I[st.edit]) {
       const ins = I[st.edit];
-      return ins.phase === 'count' ? countView(lot, ins, st) : ins.phase === 'photo' ? photoView(lot, ins, st) : ins.phase === 'weights' ? weightsView(lot, ins, st) : ins.phase === 'final' ? finalView(lot, ins, st) : analysisView(lot, ins, st);
+      return ins.phase === 'pre' ? preView(lot, ins, st) : ins.phase === 'count' ? countView(lot, ins, st) : ins.phase === 'photo' ? photoView(lot, ins, st) : ins.phase === 'weights' ? weightsView(lot, ins, st) : ins.phase === 'final' ? finalView(lot, ins, st) : analysisView(lot, ins, st);
     }
     const rows = I.map((ins, i) => [ins, inspStats(lot, ins), i]);
     const K = App.specs.kpi;
@@ -80,7 +80,7 @@ QCS.inspection = {
           ${r.type === 'defrost' ? F.dt('defrostStart', 'Defrost start', r) : ''}
           <div class="f"><span>4 · Size distribution — fish to weigh, then count only</span><div class="seg wnseg">${[[0, 'Skip'], [10, '10'], [30, '30'], [50, '50'], [100, '100'], [9999, 'All']].map(([n, l]) => `<button type="button" class="${num(r.weighN) === n ? 'on' : ''}" data-act="setv" data-path="weighN" data-val="${n}">${l}</button>`).join('')}</div></div>
           <p class="hint" style="margin:4px 0 0">You can change it during the count with the ⚖ button.</p>`,
-        buttons: [['Start', 'istart', () => { const R = Modal.rec, ins = newInspection(lot, R.type); Object.assign(ins, { temp: num(R.temp), nBlocks: num(R.nBlocks) || 1, nw: R.type === 'defrost' ? null : num(R.nw), fw: R.type === 'defrost' ? num(R.fw) : null, weighN: Math.max(0, num(R.weighN) ?? 30), defrostStart: R.type === 'defrost' ? R.defrostStart || nowLocal() : null }); lot.inspections.push(ins); App.view.st.edit = lot.inspections.length - 1; Object.assign(App.view.st, { sp: 0, cat: 'ok', buf: '' }); closeModal(); App.dirty(); App.rerender(); window.scrollTo(0, 0); }, '']],
+        buttons: [['Start', 'istart', () => { const R = Modal.rec, ins = newInspection(lot, R.type); Object.assign(ins, { temp: num(R.temp), nBlocks: num(R.nBlocks) || 1, nw: R.type === 'defrost' ? null : num(R.nw), fw: R.type === 'defrost' ? num(R.fw) : null, weighN: Math.max(0, num(R.weighN) ?? 30), defrostStart: R.type === 'defrost' ? R.defrostStart || nowLocal() : null }); ins.phase = 'pre'; lot.inspections.push(ins); App.view.st.edit = lot.inspections.length - 1; Object.assign(App.view.st, { sp: 0, cat: 'ok', buf: '' }); closeModal(); App.dirty(); App.rerender(); window.scrollTo(0, 0); }, '']],
       });
     },
     iopen: (el) => { const st = App.view.st; st.edit = +el.dataset.i; Object.assign(st, { sp: 0, cat: st.cat || 'ok', buf: '' }); App.rerender(); window.scrollTo(0, 0); },
@@ -95,8 +95,8 @@ QCS.inspection = {
       bump(el); App.rerender();
     },
     /* count only: the big Next adds one fish of the selected criterion, Remove takes the last one away */
-    icnext: (el) => { const st = App.view.st, ins = App.view.rec.inspections[st.edit]; if (!st.cat) return toast('Tap good or the defect first'); ins.fish.push({ s: 0, c: st.cat }); bump(); st.pulse = '.cbig'; App.dirty(); App.rerender(); },
-    icdel: (el) => { const st = App.view.st, ins = App.view.rec.inspections[st.edit]; for (let i = ins.fish.length - 1; i >= 0; i--) if (ins.fish[i].s === 0 && ins.fish[i].c === st.cat && ins.fish[i].w == null) { ins.fish.splice(i, 1); bump(); st.pulse = '.cdel'; App.dirty(); App.rerender(); return; } toast('Nothing to remove for this criterion'); },
+    icnext: (el) => { const st = App.view.st, ins = App.view.rec.inspections[st.edit]; if (!st.cat) return toast('Tap good or the defect first'); ins.fish.push({ s: 0, c: st.cat }); Haptic.count(); st.pulse = '.cbig'; App.dirty(); App.rerender(); },
+    icdel: (el) => { const st = App.view.st, ins = App.view.rec.inspections[st.edit]; for (let i = ins.fish.length - 1; i >= 0; i--) if (ins.fish[i].s === 0 && ins.fish[i].c === st.cat && ins.fish[i].w == null) { ins.fish.splice(i, 1); Haptic.undo(); st.pulse = '.cdel'; App.dirty(); App.rerender(); return; } toast('Nothing to remove for this criterion'); },
     ivoice: () => Voice.toggle(InspVoice),
     idec: (el) => { const ins = App.view.rec.inspections[App.view.st.edit], k = el.dataset.k; for (let i = ins.fish.length - 1; i >= 0; i--) if (ins.fish[i].s === 0 && ins.fish[i].c === k) { ins.fish.splice(i, 1); break; } App.dirty(); App.rerender(); },
     key: (el, ev, fromInput) => {
@@ -127,13 +127,32 @@ QCS.inspection = {
     idel: async () => { const lot = App.view.rec, st = App.view.st; if (!(await confirmBox('Delete this inspection and all its fish?', 'Delete', true))) return; lot.inspections.splice(st.edit, 1); delete st.edit; App.dirty(); App.rerender(); },
   },
 };
+/* acknowledgment: vibration (Android) + short beep (all phones, also iPhone which has no vibration API) */
+const Haptic = {
+  ctx: null,
+  sound: () => localStorage.getItem('pq-beep') !== '0',
+  beep(f, d, v = 0.22) {
+    if (!this.sound()) return;
+    try {
+      const C = this.ctx || (this.ctx = new (window.AudioContext || window.webkitAudioContext)()); if (C.state === 'suspended') C.resume();
+      const o = C.createOscillator(), g = C.createGain(), t = C.currentTime; o.type = 'square'; o.frequency.value = f;
+      g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.001, t + d); o.connect(g); g.connect(C.destination); o.start(t); o.stop(t + d + 0.02);
+    } catch {}
+  },
+  vib(p) { try { navigator.vibrate?.(p); } catch {} },
+  ok() { this.vib(40); this.beep(1760, 0.07); },
+  count() { this.vib(25); this.beep(1320, 0.045); },
+  undo() { this.vib([30, 40, 30]); this.beep(660, 0.09); },
+  done() { setTimeout(() => { this.vib([60, 60, 60, 60, 120]); this.beep(1175, 0.1); setTimeout(() => this.beep(1568, 0.16), 130); }, 120); },
+  err() { this.vib([90, 60, 90]); this.beep(196, 0.22, 0.3); },
+};
 function bump(el) { if (navigator.vibrate) try { navigator.vibrate(15); } catch {} if (el?.animate) el.animate([{ transform: 'scale(1)' }, { transform: 'scale(.9)' }, { transform: 'scale(1.06)' }, { transform: 'scale(1)' }], { duration: 260, easing: 'ease-out' }); }
 const INSP_CSS = `.insp.count .kp2 .keypad button{transition:transform .08s}.insp.count .kp2 .keypad button:active{transform:scale(.92)}
 .insp.count .kp2 .keypad .enter{box-shadow:0 4px 0 #0B7A3B;transform:translateY(-2px)}.insp.count .kp2 .keypad .enter:active{box-shadow:0 1px 0 #0B7A3B;transform:translateY(1px) scale(.96)}
 .cbig{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border:0;border-radius:14px;background:#12A150;color:#fff;font:inherit;font-weight:800;font-size:22px;box-shadow:0 5px 0 #0B7A3B;cursor:pointer;transition:transform .08s,box-shadow .08s;min-height:96px}
 .cbig small{font-size:13px;font-weight:600;opacity:.9}.cbig:active{transform:translateY(3px) scale(.97);box-shadow:0 1px 0 #0B7A3B}
 .cdel{border:1.5px solid #E1E7F0;border-radius:12px;background:#fff;color:#BE123C;font:inherit;font-weight:700;font-size:15px;min-height:48px;cursor:pointer}.cdel:active{transform:scale(.96)}.cdel[disabled]{opacity:.4}
-.vmic{border:0;border-radius:50%;width:38px;height:38px;flex:none;background:#E6EDF8;color:#2567CF;display:flex;align-items:center;justify-content:center;cursor:pointer;margin-left:6px}.vmic.on{background:#E11D48;color:#fff;animation:vpulse 1.2s infinite}
+.vmic{border:0;border-radius:50%;width:38px;height:38px;flex:none;background:#E6EDF8;color:#2567CF;display:flex;align-items:center;justify-content:center;cursor:pointer;margin-left:6px}.vmic.on{background:#E11D48;color:#fff;animation:vpulse 1.2s infinite}.vmic.on.wait{background:#F59E0B;animation:none}
 .insp.count .dval{display:flex!important;align-items:center;gap:8px!important}
 .insp.count .dval .dv-l{flex:1 1 auto!important;min-width:0!important}.insp.count .dval .dv-l b{font-size:17px!important;line-height:1.2!important;white-space:normal!important;overflow:hidden;display:-webkit-box!important;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .insp.count .dval input{flex:0 0 104px!important;width:104px!important;height:50px!important;padding:2px 6px!important;text-align:right!important}
@@ -172,36 +191,72 @@ function voiceFind(T, dict) {
 const voiceEvents = (T, dict) => { const c = voiceFind(T, dict), inC = (n) => c.some((h) => n.i >= h.i && n.i < h.i + h.len); return [...c, ...voiceNums(T).filter((n) => !inC(n))].sort((x, y) => x.i - y.i); };
 const VOICE_UNDO = / (delete|remove|undo|cancel|effacer|supprimer|annuler|hapus|borrar) /;
 const Voice = {
-  on: false, rec: null, h: null, q: [], busy: false, done: {},
+  on: false, rec: null, h: null, q: [], busy: false, fails: 0, local: false, live: false, t0: 0, wd: null,
   ok: () => !!(window.SpeechRecognition || window.webkitSpeechRecognition),
+  lang: () => App.specs?.voiceLang || navigator.language || 'en-US',
   toggle(h) { this.on ? this.stop() : this.start(h); },
   start(h) {
     if (!this.ok()) return alertBox('Voice input', 'Voice dictation is not available in this browser. Use Chrome on Android or Safari on iPhone, and allow the microphone.');
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition, r = new SR();
-    r.lang = App.specs?.voiceLang || navigator.language || 'en-US'; r.continuous = true; r.interimResults = true; r.maxAlternatives = 1;
+    this.h = h; this.on = true; this.q = []; this.fails = 0; if (h.mult) h.mult = 1; this.kick();
+    this.checkLocal(); this.session();
+    clearInterval(this.wd); this.wd = setInterval(() => this.watch(), 1500);
+    toast(h.hint || 'Listening…'); App.rerender();
+  },
+  /* on-device recognition when the phone offers it: faster, works without network */
+  async checkLocal() {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition, o = { langs: [this.lang()], processLocally: true };
+    try { if (typeof SR.available !== 'function') return; const a = await SR.available(o); if (a === 'available') this.local = true; else if (a === 'downloadable' && typeof SR.install === 'function') { toast('Downloading the offline voice pack…'); if (await SR.install(o)) { this.local = true; toast('Offline voice ready'); } } } catch {}
+  },
+  /* one recognition session; a fresh recogniser is made for each restart (re-using one is what made voice stop on some phones) */
+  session() {
+    if (!this.on || this.rec) return;
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition; let r;
+    try { r = new SR(); } catch { return this.retry(); }
+    r.lang = this.lang(); r.continuous = true; r.interimResults = true; r.maxAlternatives = 1;
+    try { if (this.local && 'processLocally' in r) r.processLocally = true; } catch {}
+    try { if (window.SpeechRecognitionPhrase && this.h.words) r.phrases = this.h.words().map((w) => new SpeechRecognitionPhrase(w, 4)); } catch {}
+    const S = { done: {}, prefix: '', lastFin: -1, finAt: 0 };
+    r.onstart = () => { if (this.rec !== r) return; this.live = true; this.fails = 0; this.state('live'); };
     /* words are acted on while still speaking: every event already followed by another word is committed at once,
        the last one waits for the next word (a "7" may still become "72") or for the end of the phrase */
     r.onresult = (e) => {
+      if (this.rec !== r) return; this.live = true; this.state('live');
       for (let i = e.resultIndex; i < e.results.length; i++) {
         this.kick();
-        const t = e.results[i][0].transcript, fin = e.results[i].isFinal, T = voiceNorm(t), h = this.h; if (!h) return;
-        if (VOICE_UNDO.test(T)) { if (fin && !this.done[i + '/u']) { this.done[i + '/u'] = 1; this.q = []; h.undo?.(); } continue; }
+        const t = e.results[i][0].transcript, fin = e.results[i].isFinal, h = this.h; if (!h) return;
+        let T = voiceNorm(t);
+        /* some Android phones repeat everything already said in each new result: keep only the new words */
+        if (i > S.lastFin && S.prefix) { const a = T.trim(), p0 = S.prefix.trim(); if (a.startsWith(p0 + ' ')) T = ` ${a.slice(p0.length).trim()} `; else if (a === p0 && Date.now() - S.finAt < 1200) continue; }
+        if (VOICE_UNDO.test(T)) { if (fin && !S.done[i + '/u']) { S.done[i + '/u'] = 1; this.q = []; h.undo?.(); } if (fin) { S.lastFin = i; S.prefix = voiceNorm(t); S.finAt = Date.now(); } continue; }
         const ev = h.parse(T); if (ev === null) { this.stop(); return; }
-        const n0 = this.done[i] || 0, upto = fin ? ev.length : Math.max(n0, ev.length - 1);
-        if (upto > n0) { this.push(ev.slice(n0, upto)); this.done[i] = upto; }
-        if (!fin) h.interim?.(t); else if (!ev.length) toast(`Heard "${t}"`);
+        const n0 = S.done[i] || 0, upto = fin ? ev.length : Math.max(n0, ev.length - 1);
+        if (upto > n0) { this.push(ev.slice(n0, upto)); S.done[i] = upto; }
+        if (!fin) h.interim?.(t); else { S.lastFin = i; S.prefix = voiceNorm(t); S.finAt = Date.now(); if (!ev.length && T.trim()) { Haptic.err(); toast(`Heard "${t}"`); } }
       }
     };
-    r.onerror = (e) => { if (/not-allowed|service-not-allowed|audio-capture/.test(e.error)) { this.on = false; toast('Microphone not available'); App.rerender(); } };
-    r.onend = () => { if (this.on && this.rec === r) { this.done = {}; try { r.start(); } catch {} } };
-    this.rec = r; this.h = h; this.on = true; this.q = []; this.done = {}; if (h.mult) h.mult = 1; this.kick();
-    try { r.start(); toast(h.hint || 'Listening…'); } catch {}
-    App.rerender();
+    r.onerror = (e) => {
+      if (this.rec !== r) return;
+      if (/not-allowed|service-not-allowed|audio-capture/.test(e.error)) { this.on = false; this.state('off'); toast('Microphone blocked — allow it for this site in the browser settings'); App.rerender(); }
+      else if (e.error === 'network') { this.fails++; toast(this.local ? 'Voice error — restarting' : 'Voice needs internet on this phone — restarting'); }
+      else if (e.error === 'language-not-supported') { this.on = false; toast(`Voice: language ${this.lang()} not supported`); App.rerender(); }
+    };
+    r.onend = () => { if (this.rec !== r) return; this.rec = null; this.live = false; if (this.on) { this.state('wait'); setTimeout(() => this.session(), this.fails > 2 ? 700 : 80); } };
+    this.rec = r; this.live = false; this.t0 = Date.now(); this.state('wait');
+    try { r.start(); } catch { this.rec = null; this.retry(); }
   },
+  retry() { this.fails++; if (this.fails > 8) { this.stop(); toast('Voice input stopped — the microphone could not restart'); return; } setTimeout(() => this.session(), 250 * this.fails); },
+  /* watchdog: a recogniser that never really started is replaced */
+  watch() {
+    if (!this.on) { clearInterval(this.wd); return; }
+    if (!this.rec) { this.session(); return; }
+    if (!this.live && Date.now() - this.t0 > 3500) { const r = this.rec; this.rec = null; try { r.abort(); } catch {} this.fails++; this.session(); }
+  },
+  /* microphone colour: red pulsing = listening, amber = (re)starting */
+  state(s) { $$('.vmic.on').forEach((b) => { b.classList.toggle('wait', s === 'wait'); b.title = s === 'wait' ? 'Starting the microphone…' : 'Listening'; }); },
   /* the microphone keeps the phone awake: it switches itself off after 30 s without speech, or when the screen goes off / app is left */
-  idle: 30000, it: null,
-  kick() { clearTimeout(this.it); this.it = setTimeout(() => { if (this.on) { this.stop(); toast('Voice input off — no speech for 30 s'); } }, this.idle); },
-  stop(re = true) { clearTimeout(this.it); this.on = false; this.q = []; const r = this.rec; this.rec = null; try { r?.stop(); } catch {} if (re && App.view) App.rerender(); },
+  idle: 120000, it: null,
+  kick() { clearTimeout(this.it); this.it = setTimeout(() => { if (this.on) { this.stop(); toast('Voice input off — no speech for 2 min'); } }, this.idle); },
+  stop(re = true) { clearTimeout(this.it); clearInterval(this.wd); this.on = false; this.live = false; this.q = []; const r = this.rec; this.rec = null; try { r?.abort(); } catch {} if (re && App.view) App.rerender(); },
   /* events are played one by one, with a very short visual step so the screen keeps up with ~1.5 fish / s */
   push(evts) { this.q.push(...evts); this.play(); },
   async play() {
@@ -217,11 +272,12 @@ const VOICE_CAT_SYN = { ok: ['good', 'ok', 'okay', 'good fish', 'bon', 'bonne', 
 const InspVoice = {
   hint: 'Say the criterion and/or the weight: "good 72", "oxidised 68". Say "delete" to undo.',
   ctx() { const v = App.view, st = v?.st, lot = v?.rec, ins = lot?.inspections?.[st?.edit]; return ins && ins.phase === 'count' ? { st, lot, ins } : null; },
+  words() { const c = this.ctx(); return c ? [...new Set(this.dict(c.lot, c.ins).flatMap((d) => d.words).filter((w) => w.length > 2))] : []; },
   dict(lot, ins) { return [{ k: 'ok', l: 'Good' }, ...inspCats(lot, ins.type)].map((d) => ({ k: d.k, words: [...new Set([d.l.toLowerCase().replace(/\(.*?\)/g, '').trim(), (SHORT[d.k] || '').toLowerCase(), ...(VOICE_CAT_SYN[d.k] || [])].filter(Boolean))] })); },
   pend: null,
   interim(t) { const n = voiceNums(voiceNorm(t)).pop(); this.pend = n ? n.v : null; this.showPend(); },
   showPend() { const i = $('#iwt'); if (i && this.pend != null && Voice.on) { i.value = this.pend; i.classList.add('vinterim'); } },
-  undo() { const c = this.ctx(); if (!c) return; const f = c.ins.fish.pop(); if (f) { toast(`Removed: ${fishTag(c.lot, f)}${f.w != null ? ' ' + f.w + ' g' : ''}`); c.st.flashRec = true; App.dirty(); App.rerender(); } },
+  undo() { const c = this.ctx(); if (!c) return; const f = c.ins.fish.pop(); if (f) { Haptic.undo(); toast(`Removed: ${fishTag(c.lot, f)}${f.w != null ? ' ' + f.w + ' g' : ''}`); c.st.flashRec = true; App.dirty(); App.rerender(); } },
   parse(T) {
     const c = this.ctx(); if (!c) return null;
     const ev = voiceEvents(T, this.dict(c.lot, c.ins));
@@ -235,7 +291,7 @@ const InspVoice = {
     if (e.t === 'c') {
       if (st.sp !== 0 && st.sp !== 2) st.sp = 0;
       st.cat = e.k;
-      if (counting) { const q = this.mult; this.mult = 1; for (let n = 0; n < q; n++) ins.fish.push({ s: 0, c: e.k }); st.flashRec = true; st.pulse = `.ct-b[data-k="${e.k}"]`; App.dirty(); App.rerender(); return 30; }
+      if (counting) { const q = this.mult; this.mult = 1; for (let n = 0; n < q; n++) ins.fish.push({ s: 0, c: e.k }); Haptic.count(); st.flashRec = true; st.pulse = `.ct-b[data-k="${e.k}"]`; App.dirty(); App.rerender(); return 30; }
       App.rerender(); return 0;
     }
     /* count only: a number before a criterion is a quantity ("3 good") */
@@ -256,7 +312,7 @@ const BellyVoice = {
     voiceNums(rest).forEach((n) => { if (Number.isInteger(n.v) && n.v >= 0) evs.push({ i: n.i, v: Math.min(BELLY_MAX, n.v), h: 'br' }); });
     return evs.sort((a, b) => a.i - b.i);
   },
-  step(e) { const v = App.view; if (e.h !== 'br' || !v?.actions?.bval) return 0; const at = v.st.cur; v.actions.bval({ dataset: { n: e.v } }); flash($$('.bstrip button')[at]); return 30; },
+  step(e) { const v = App.view; if (e.h !== 'br' || !v?.actions?.bval) return 0; const at = v.st.cur; v.actions.bval({ dataset: { n: e.v } }); Haptic.ok(); flash($$('.bstrip button')[at]); return 30; },
 };
 /* feed: "small", "3 large", "extra large" */
 const FeedVoice = {
@@ -270,20 +326,20 @@ const FeedVoice = {
     ev.forEach((e) => { if (e.t === 'n') { if (Number.isInteger(e.v) && e.v <= 50) mult = e.v; return; } out.push({ k: e.k, mult, h: 'feed' }); mult = 1; });
     return out;
   },
-  step(e) { if (e.h !== 'feed') return 0; const A = App.view.rec.assessment; A.feed[e.k] = (A.feed[e.k] || 0) + e.mult; this.last = e.k; App.dirty(); App.rerender(); flash($$('.feedrow')[['S', 'M', 'L', 'XL'].indexOf(e.k)]); return 30; },
+  step(e) { if (e.h !== 'feed') return 0; const A = App.view.rec.assessment; A.feed[e.k] = (A.feed[e.k] || 0) + e.mult; this.last = e.k; Haptic.count(); App.dirty(); App.rerender(); flash($$('.feedrow')[['S', 'M', 'L', 'XL'].indexOf(e.k)]); return 30; },
 };
 window.addEventListener('hashchange', () => { if (Voice.on) Voice.stop(false); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && Voice.on) Voice.stop(); });
 function inspCss() { if (!document.getElementById('insp-css')) { const e = document.createElement('style'); e.id = 'insp-css'; e.textContent = INSP_CSS; document.head.appendChild(e); } }
 function recordFish(lot, ins, st, fromInput) {
   const counting = isCounting(ins) && st.sp !== 2;
-  if (counting) { toast('Count only now — tap good or a defect'); return; }
+  if (counting) { Haptic.err(); toast('Count only now — tap good or a defect'); return; }
   const w = num(st.buf);
-  if (st.sp === 0 && !st.cat) { toast('Tap good or the defect first'); return; }
-  if (!(w >= 1 && w <= 2000)) { toast('Enter the weight in grams'); return; }
+  if (st.sp === 0 && !st.cat) { Haptic.err(); toast('Tap good or the defect first'); return; }
+  if (!(w >= 1 && w <= 2000)) { Haptic.err(); toast('Enter the weight in grams'); return; }
   const f = { s: st.sp, w }; if (st.sp === 0) f.c = st.cat; if (st.sp === 1 || st.sp === 3) f.n = spName(lot, st.sp);
-  ins.fish.push(f); st.buf = ''; st.refocus = !!fromInput; bump();
-  if (isCounting(ins) && weighedN(ins) === ins.weighN) toast(`${ins.weighN} fish weighed — now count only`);
+  ins.fish.push(f); st.buf = ''; st.refocus = !!fromInput; Haptic.ok();
+  if (isCounting(ins) && weighedN(ins) === ins.weighN) { Haptic.done(); toast(`${ins.weighN} fish weighed — now count only`); }
   App.dirty(); App.rerender();
   if (f.s === 2) fmItemModal(f);
 }
@@ -363,6 +419,16 @@ const BLOCK_SKETCH = `<svg viewBox="0 0 220 110" class="sketch" aria-hidden="tru
   <text x="56" y="104" font-size="10" text-anchor="middle" fill="#2e9a47" font-weight="700">GOOD</text>
   ${[['HD', 14], ['BB', 44], ['LD', 74]].map(([t, y]) => `<text x="120" y="${y + 6}" font-size="9" fill="#c0322b" font-weight="700">${t}</text><path d="M142 ${y} c5 -5 24 -6 40 -3 l8 -4 l-2 6 l2 6 l-8 -4 c-16 3 -35 2 -40 0 z" fill="#fbe1e1" stroke="#c0322b" stroke-width="1.5"/>`).join('')}
   <text x="164" y="104" font-size="10" text-anchor="middle" fill="#c0322b" font-weight="700">DISCREPANCIES</text></svg>`;
+/* photo of the block / carton as received, before the inspection starts */
+function preView(lot, ins, st) {
+  const i = st.edit;
+  return `${inspHead(ins, i)}<div class="pad">
+    <h3 style="margin:4px 0;color:var(--blue)">Photo before inspection</h3>
+    <p class="hint" style="margin-top:0">The block or carton as received, label and markings visible, before thawing or opening.</p>
+    ${ins.prePhoto ? `<div class="blockshot"><img src="${ins.prePhoto}" alt="Before inspection" data-act="viewphoto" data-src="inspections.${i}.prePhoto"></div>` : ''}
+    <div class="camrow"><label class="btn big" for="precam">${LI.camera} ${ins.prePhoto ? 'Retake' : 'Take the photo'}</label><input id="precam" type="file" accept="image/*" capture="environment" data-photo="inspections.${i}.prePhoto" hidden><label class="btn light" for="prelib">Library</label><input id="prelib" type="file" accept="image/*" data-photo="inspections.${i}.prePhoto" hidden></div>
+    <div class="row" style="margin-top:16px"><button class="btn sp ${ins.prePhoto ? '' : 'light'}" data-act="iphase" data-p="count">${ins.prePhoto ? 'Start the count ▶' : 'Skip photo ▶'}</button></div></div>`;
+}
 function photoView(lot, ins, st) {
   const i = st.edit; ins.photos = ins.photos || [];
   const extras = ins.photos.map((p, j) => (p && p.img ? `<div class="xph">${F.photo(`inspections.${i}.photos.${j}.img`, lot)}${F.area(`inspections.${i}.photos.${j}.comment`, `Comment — picture ${j + 1}`, lot, { cls: 'sp' })}</div>` : '')).join('');

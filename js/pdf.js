@@ -114,7 +114,7 @@ async function lotPdf(lot) {
   P.rect(M, y, W, 34, '#F3F6FB', null, 6); P.rect(M, y, 5, 34, sc);
   P.text(M + 12, y + 14, statusLabel(st), 12, { bold: true, color: sc });
   P.text(M + 12, y + 27, `${lot.lotNumber || 'Lot without number'}`, 9, { bold: true });
-  const info1 = [L.producer, fdate(lot.productionDate), [L.fishType, L.productType].filter(Boolean).join(' '), L.boat, L.fishing].filter(Boolean).join(' · ');
+  const info1 = [L.producer, fdate(lot.productionDate), [L.fishType, L.productType].filter(Boolean).join(' '), L.size ? 'size ' + L.size : '', L.grade ? 'grade ' + L.grade : '', L.boat, L.fishing].filter(Boolean).join(' · ');
   const q = L.quantity || {}, info2 = [lotQtyKg(lot) ? `${fmt(lotQtyKg(lot), 0)} kg` : '', num(q.perUnit) ? `${q.unitType || 'unit'} ${fmt(num(q.perUnit), 1)} kg${(num(q.blocksPerUnit) || 1) > 1 ? ` / ${q.blocksPerUnit} blocks` : ''}` : '', lotBlockKg(lot) ? `IW ${fmt(lotBlockKg(lot), 2)} kg/block` : ''].filter(Boolean).join(' · ');
   P.text(M + 150, y + 14, info1, 8, { maxW: W - 160 }); P.text(M + 150, y + 27, info2, 8, { color: '#6B7A93', maxW: W - 160 });
   /* key tiles */

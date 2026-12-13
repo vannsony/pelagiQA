@@ -174,6 +174,7 @@ Charts.zone = function (fish, o = {}) {
     <div class="zt-plot"><span class="zt-ymax"></span><svg viewBox="0 0 300 120" preserveAspectRatio="none" aria-label="Size distribution"></svg>
       <div class="zt-rng"><input type="range" class="za" step="1" aria-label="Lower limit (g)"><input type="range" class="zb2" step="1" aria-label="Upper limit (g)"></div></div>
     <div class="zt-ax"></div>
+    <div class="zt-pick small" style="min-height:18px;margin:4px 0 2px;color:#0F2A5C">Tap a bar to see its values.</div>
     <div class="zt-leg"></div>
     <div class="zt-ctl" style="display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-top:6px">
       <div class="seg zt-mode" role="group" aria-label="Bars in" style="display:flex;border:1.5px solid #2567CF;border-radius:9px;overflow:hidden">${[['pc', 'Pcs'], ['wt', 'Weight %']].map(([k, l]) => `<button type="button" data-zm="${k}" style="border:0;padding:6px 10px;font:inherit;font-size:12px;font-weight:700;cursor:pointer">${l}</button>`).join('')}</div>
@@ -215,6 +216,9 @@ function zoneUpdate(z, src) {
     const x0 = lo + i * step, x1 = x0 + step, inZ = x1 > a && x0 < b; let y = H;
     cats.forEach(([k, l]) => { const n = bn[k]; if (!n) return; const h = n / top * (H - 4); y -= h; svg += `<rect x="${i * bw + gap / 2}" y="${y}" width="${Math.max(0.4, bw - gap)}" height="${h}" fill="${CAT_COL[k] || '#999'}" opacity="${inZ ? 1 : 0.25}"><title>${x0}–${x1} g · ${l}: ${unit(n)}</title></rect>`; });
   });
+  if (z._lastStep !== step) { z._lastStep = step; z._sel = null; const pk = z.querySelector('.zt-pick'); if (pk) pk.textContent = 'Tap a bar to see its values.'; }
+  const sel = z._sel; z._bins = { bins, lo, step, cats, f, wAll, n: f.length };
+  bins.forEach((bn, i) => { svg += `<rect class="zhit" data-bin="${i}" x="${i * bw}" y="0" width="${bw}" height="${H}" fill="${i === sel ? 'rgba(15,42,92,.10)' : 'transparent'}" ${i === sel ? 'stroke="#0F2A5C" stroke-width="1.5" vector-effect="non-scaling-stroke"' : ''} style="cursor:pointer"/>`; });
   const pkz = pkGet(), pmin = num(pkz.min), pmax = num(pkz.max), ga = pmax > 0 ? 1000 / pmax : null, gb = pmin > 0 ? 1000 / pmin : null;
   if (ga !== null || gb !== null) { const x1 = xs(Math.max(lo, ga ?? lo)), x2 = xs(Math.min(hi, gb ?? hi)); if (x2 > x1) svg += `<rect x="${x1}" y="1" width="${x2 - x1}" height="${H - 2}" fill="rgba(124,58,237,.06)" stroke="#7C3AED" stroke-width="1.4" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"/>`; }
   z.querySelector('svg').innerHTML = svg + `<line x1="0" x2="${W}" y1="${H - 0.5}" y2="${H - 0.5}" class="vz-base"/>`;
@@ -237,14 +241,14 @@ function zoneUpdate(z, src) {
   const share = (arr) => (WT ? (wsum ? arr.reduce((s2, x) => s2 + x[0], 0) / wsum * 100 : 0) : arr.length / f.length * 100);
   const good = inF.filter((x) => x[1] === 'ok'), goodP = inF.length ? (WT ? good.reduce((s2, x) => s2 + x[0], 0) / (wz || 1) * 100 : good.length / inF.length * 100) : null;
   const unitL = WT ? 'of the weight' : 'of fish';
-  z.querySelector('.zt-res').innerHTML = `<div class="zr-big"><b>${share(inF).toFixed(0)}%</b><span>${unitL} between<br><b>${a} and ${b} g</b></span></div><div class="zr-sub"><span>${inF.length} / ${f.length} fish</span><span>good ${goodP === null ? '–' : goodP.toFixed(0)}%${WT ? ' wt' : ''}</span><span>avg ${inF.length ? (wz / inF.length).toFixed(0) : '–'} g</span><span>${WT ? `${(inF.length / f.length * 100).toFixed(0)}% pcs` : `${wsum ? (wz / wsum * 100).toFixed(0) : '–'}% wt`}</span></div><div class="zr-sub"><span>◀ below ${share(f.filter((x) => x[0] < a)).toFixed(0)}%</span><span>above ${share(f.filter((x) => x[0] > b)).toFixed(0)}% ▶</span></div>`;
+  z.querySelector('.zt-res').innerHTML = `<div class="zr-big"><b>${share(inF).toFixed(1)}%</b><span>${unitL} between<br><b>${a} and ${b} g</b></span></div><div class="zr-sub"><span>${inF.length} / ${f.length} fish</span><span>good ${goodP === null ? '–' : goodP.toFixed(1)}%${WT ? ' wt' : ''}</span><span>avg ${inF.length ? (wz / inF.length).toFixed(0) : '–'} g</span><span>${WT ? `${(inF.length / f.length * 100).toFixed(1)}% pcs` : `${wsum ? (wz / wsum * 100).toFixed(0) : '–'}% wt`}</span></div><div class="zr-sub"><span>◀ below ${share(f.filter((x) => x[0] < a)).toFixed(1)}%</span><span>above ${share(f.filter((x) => x[0] > b)).toFixed(1)}% ▶</span></div>`;
   /* count zone (pcs/kg): fish weight = 1000 / (pcs/kg); fewer pcs/kg = bigger fish */
   const pr = z.querySelector('.pk-res'); if (pr) {
     const lotPk = wsum ? f.length / (wsum / 1000) : null;
     if (ga === null && gb === null) pr.innerHTML = `<span class="small muted">Lot average <b>${lotPk ? lotPk.toFixed(1) : '–'} pcs/kg</b>. Key in min and/or max pcs/kg to see the share within the count.</span>`;
     else {
       const big = f.filter((x) => gb !== null && x[0] > gb), small = f.filter((x) => ga !== null && x[0] < ga), inn = f.filter((x) => (gb === null || x[0] <= gb) && (ga === null || x[0] >= ga));
-      const cell = (l, sub, arr, c) => `<div style="flex:1;min-width:0;border-radius:10px;padding:6px 4px;text-align:center;background:${c}14;border:1.5px solid ${c}"><b style="display:block;font-size:20px;color:${c}">${share(arr).toFixed(0)}%</b><small style="display:block;font-size:11px;font-weight:700;color:#0F2A5C">${l}</small><small style="display:block;font-size:10px;color:#6B7A93">${sub}</small></div>`;
+      const cell = (l, sub, arr, c) => `<div style="flex:1;min-width:0;border-radius:10px;padding:6px 4px;text-align:center;background:${c}14;border:1.5px solid ${c}"><b style="display:block;font-size:20px;color:${c}">${share(arr).toFixed(1)}%</b><small style="display:block;font-size:11px;font-weight:700;color:#0F2A5C">${l}</small><small style="display:block;font-size:10px;color:#6B7A93">${sub}</small></div>`;
       pr.innerHTML = `<div style="display:flex;gap:6px">${cell('Below min', `< ${fmt(pmin, 1)} pcs/kg · bigger`, big, '#2567CF')}${cell('Within', `${pmin ? fmt(pmin, 1) : '…'}–${pmax ? fmt(pmax, 1) : '…'} pcs/kg`, inn, '#7C3AED')}${cell('Above max', `> ${fmt(pmax, 1)} pcs/kg · smaller`, small, '#F97316')}</div><div class="small muted" style="margin-top:4px">= ${ga !== null ? ga.toFixed(0) : '…'}–${gb !== null ? gb.toFixed(0) : '…'} g per fish · ${WT ? '% of the weight' : '% of the fish'} · lot average ${lotPk ? lotPk.toFixed(1) : '–'} pcs/kg</div>`;
     }
   }
@@ -284,3 +288,14 @@ Charts.radar = function (items, o = {}) {
   document.addEventListener('pointercancel', () => { drag = null; });
   document.addEventListener('keydown', (e) => { const el = e.target.closest?.('.zstep'); if (!el || !/Arrow(Left|Right)/.test(e.key)) return; e.preventDefault(); const z = el.closest('.zt'), zs = z.querySelector('.zs'); const i = Math.max(0, Math.min(ZSTEPS.length - 1, ZSTEPS.indexOf(+zs.value) + (e.key === 'ArrowRight' ? 1 : -1))); zs.value = ZSTEPS[i]; zoneUpdate(z, zs); });
 })();
+
+/* tap a bar of the size distribution: pieces, % pieces, % weight and the criteria in that class */
+function zonePick(z, i) {
+  const B = z._bins; if (!B) return; z._sel = i;
+  const x0 = B.lo + i * B.step, x1 = x0 + B.step, inB = B.f.filter((x) => x[0] >= x0 && x[0] < x1), n = inB.length, w = inB.reduce((s2, x) => s2 + x[0], 0);
+  const by = B.cats.map(([k, l]) => [l, inB.filter((x) => x[1] === k).length, CAT_COL[k]]).filter(([, c]) => c);
+  const out = z.querySelector('.zt-pick');
+  if (out) out.innerHTML = `<b>${x0}–${x1} g</b> · <b>${n}</b> fish (${(n / (B.n || 1) * 100).toFixed(1)}% pcs) · <b>${(w / (B.wAll || 1) * 100).toFixed(1)}%</b> wt${by.length ? ' — ' + by.map(([l, c, col]) => `<span style="white-space:nowrap"><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${col};margin:0 3px 0 4px"></i>${esc(l)} ${c}</span>`).join(' ') : ''}`;
+  zoneUpdate(z);
+}
+document.addEventListener('click', (e) => { const r = e.target.closest?.('.zt rect.zhit'); if (!r) return; zonePick(r.closest('.zt'), +r.dataset.bin); });
