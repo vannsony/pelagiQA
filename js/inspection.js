@@ -171,23 +171,14 @@ const INSP_CSS = `.insp.count .kp2 .keypad button{transition:transform .08s}.ins
 @keyframes vpulse{0%{box-shadow:0 0 0 0 rgba(225,29,72,.5)}100%{box-shadow:0 0 0 12px rgba(225,29,72,0)}}`;
 const inspWeighedCat = (ins, c) => (ins.fish || []).filter((f) => f.s === 0 && f.c === c && f.w != null).length;
 /* ---------- voice input (shared by inspection, BR and feed) ---------- */
-/* Malayalam: number words, and the English words as Malayalam speech recognition writes them (transliterated) */
-const NUMW_ML = { 'പൂജ്യം': 0, 'ഒന്ന്': 1, 'ഒന്നു': 1, 'രണ്ട്': 2, 'രണ്ടു': 2, 'മൂന്ന്': 3, 'മൂന്നു': 3, 'നാല്': 4, 'നാലു': 4, 'അഞ്ച്': 5, 'അഞ്ചു': 5, 'ആറ്': 6, 'ആറു': 6, 'ഏഴ്': 7, 'ഏഴു': 7, 'എട്ട്': 8, 'എട്ടു': 8, 'ഒമ്പത്': 9, 'ഒൻപത്': 9, 'പത്ത്': 10, 'പത്തു': 10, 'പതിനൊന്ന്': 11, 'പന്ത്രണ്ട്': 12, 'പതിമൂന്ന്': 13, 'പതിനാല്': 14, 'പതിനഞ്ച്': 15, 'പതിനാറ്': 16, 'പതിനേഴ്': 17, 'പതിനെട്ട്': 18, 'പത്തൊമ്പത്': 19, 'ഇരുപത്': 20 };
-/* 20–99 in Malayalam: tens alone (എഴുപത് = 70) and fused with the unit (എഴുപത്തിരണ്ട് = 72, ഇരുപത്തിയൊന്ന് = 21) */
-(() => {
-  const T = [[20, 'ഇരുപത്', 'ഇരുപത്തി'], [30, 'മുപ്പത്', 'മുപ്പത്തി'], [40, 'നാല്പത്', 'നാല്പത്തി'], [40, 'നാൽപ്പത്', 'നാൽപ്പത്തി'], [50, 'അമ്പത്', 'അമ്പത്തി'], [60, 'അറുപത്', 'അറുപത്തി'], [70, 'എഴുപത്', 'എഴുപത്തി'], [80, 'എൺപത്', 'എൺപത്തി'], [90, 'തൊണ്ണൂറ്', 'തൊണ്ണൂറ്റി']];
-  const U = [[1, 'യൊന്ന്'], [1, 'ഒന്ന്'], [2, 'രണ്ട്'], [3, 'മൂന്ന്'], [4, 'നാല്'], [5, 'യഞ്ച്'], [5, 'അഞ്ച്'], [6, 'യാറ്'], [6, 'ആറ്'], [7, 'യേഴ്'], [7, 'ഏഴ്'], [8, 'യെട്ട്'], [8, 'എട്ട്'], [9, 'യൊമ്പത്'], [9, 'ഒമ്പത്']];
-  T.forEach(([n, w, st]) => { NUMW_ML[w] = n; U.forEach(([u, uw]) => { NUMW_ML[st + uw] = n + u; }); });
-  NUMW_ML['നൂറ്'] = 100; NUMW_ML['നൂറു'] = 100;
-})();
 const NUMW = { zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20,
-  ...NUMW_ML, zéro: 0, un: 1, une: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, sept: 7, huit: 8, neuf: 9, dix: 10, onze: 11, douze: 12, treize: 13, quatorze: 14, quinze: 15, seize: 16, satu: 1, dua: 2, tiga: 3, empat: 4, lima: 5 };
-const voiceNorm = (t) => ` ${t.toLowerCase().replace(/[\u0D66-\u0D6F]/g, (c) => c.charCodeAt(0) - 0x0D66).replace(/[\u0660-\u0669]/g, (c) => c.charCodeAt(0) - 0x0660).replace(/(\d),(\d)/g, '$1.$2').replace(/[^\p{L}\p{M}\p{N}.+ ]/gu, ' ').replace(/\s+/g, ' ').trim()} `;
+  zéro: 0, un: 1, une: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, sept: 7, huit: 8, neuf: 9, dix: 10, onze: 11, douze: 12, treize: 13, quatorze: 14, quinze: 15, seize: 16, satu: 1, dua: 2, tiga: 3, empat: 4, lima: 5 };
+const voiceNorm = (t) => ` ${t.toLowerCase().replace(/(\d),(\d)/g, '$1.$2').replace(/[^\p{L}\p{N}.+ ]/gu, ' ').replace(/\s+/g, ' ').trim()} `;
 function voiceNums(T) {
   const out = []; let m; const re = /\d+(?:\.\d+)?/g;
   while ((m = re.exec(T))) out.push({ i: m.index, len: m[0].length, t: 'n', v: +m[0] });
-  for (const [w, v] of Object.entries(NUMW)) { const r2 = new RegExp(` ${w}(?= )`, 'g'); while ((m = r2.exec(T))) out.push({ i: m.index + 1, len: w.length, t: 'n', v, w }); }
-  return mergeTens(out);
+  for (const [w, v] of Object.entries(NUMW)) { const r2 = new RegExp(` ${w}(?= )`, 'g'); while ((m = r2.exec(T))) out.push({ i: m.index + 1, len: w.length, t: 'n', v }); }
+  return out;
 }
 /* longest non-overlapping matches of the vocabulary [{k, words:[…]}] in the normalised text */
 function voiceFind(T, dict) {
@@ -197,21 +188,19 @@ function voiceFind(T, dict) {
   const out = []; let end = -1; hits.forEach((h) => { if (h.i >= end) { out.push(h); end = h.i + h.len; } });
   return out;
 }
-const mergeTens = (ns) => ns.sort((x, y) => x.i - y.i).reduce((o, n) => { const p0 = o[o.length - 1]; if (p0 && p0.v >= 20 && p0.v % 10 === 0 && p0.v < 100 && n.v >= 1 && n.v <= 9 && Number.isInteger(n.v) && n.i - (p0.i + p0.len) <= 1 && /[^\x00-\x7F]/.test(p0.w || '')) { p0.v += n.v; p0.len = n.i + n.len - p0.i; return o; } o.push(n); return o; }, []);
 const voiceEvents = (T, dict) => { const c = voiceFind(T, dict), inC = (n) => c.some((h) => n.i >= h.i && n.i < h.i + h.len); return [...c, ...voiceNums(T).filter((n) => !inC(n))].sort((x, y) => x.i - y.i); };
-const VOICE_UNDO = / (delete|remove|undo|cancel|effacer|supprimer|annuler|hapus|borrar|ഡിലീറ്റ്|ഡിലീറ്റ|മായ്ക്കുക|റദ്ദാക്കുക|ക്യാൻസൽ) /;
-const VOICE_LANGS = [['', 'Phone language'], ['en-US', 'English'], ['fr-FR', 'Français'], ['ms-MY', 'Bahasa Melayu'], ['ml-IN', 'മലയാളം Malayalam']];
+const VOICE_UNDO = / (delete|remove|undo|cancel|effacer|supprimer|annuler|hapus|borrar) /;
 const Voice = {
   on: false, rec: null, h: null, q: [], busy: false, fails: 0, local: false, live: false, t0: 0, wd: null,
   ok: () => !!(window.SpeechRecognition || window.webkitSpeechRecognition),
-  lang: () => localStorage.getItem('pq-vlang') || App.specs?.voiceLang || navigator.language || 'en-US',
+  lang: () => App.specs?.voiceLang || navigator.language || 'en-US',
   toggle(h) { this.on ? this.stop() : this.start(h); },
   start(h) {
     if (!this.ok()) return alertBox('Voice input', 'Voice dictation is not available in this browser. Use Chrome on Android or Safari on iPhone, and allow the microphone.');
     this.h = h; this.on = true; this.q = []; this.fails = 0; if (h.mult) h.mult = 1; this.kick();
     this.checkLocal(); this.session();
     clearInterval(this.wd); this.wd = setInterval(() => this.watch(), 1500);
-    toast(`${VOICE_LANGS.find(([k]) => k === localStorage.getItem('pq-vlang'))?.[1] || 'Phone language'} — ${h.hint || 'Listening…'}`); App.rerender();
+    toast(h.hint || 'Listening…'); App.rerender();
   },
   /* on-device recognition when the phone offers it: faster, works without network */
   async checkLocal() {
@@ -278,7 +267,7 @@ const Voice = {
 };
 const micBtn = (act, h) => `<button type="button" class="vmic ${Voice.on && Voice.h === h ? 'on' : ''}" data-act="${act}" aria-label="${Voice.on ? 'Stop voice input' : 'Voice input'}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>`;
 const flash = (el, c = '#FACC15') => { if (el?.animate) el.animate([{ background: c, boxShadow: `0 0 0 4px ${c}` }, { background: c, boxShadow: `0 0 0 4px ${c}` }, {}], { duration: 200, easing: 'steps(1,end)' }); };
-const VOICE_CAT_SYN = { ok: ['good', 'ok', 'okay', 'good fish', 'bon', 'bonne', 'bagus', 'ഗുഡ്', 'ഓക്കെ', 'ഓക്കേ', 'നല്ലത്', 'നല്ല'], ox: ['oxidised', 'oxidized', 'oxidation', 'oxide', 'o2', 'ഓക്സിഡൈസ്ഡ്', 'ഓക്സിഡൈസ്', 'ഓക്സൈഡ്'], xs: ['small', 'extra small', 'xs', 'x s', 'too small', 'സ്മോൾ', 'ചെറുത്', 'ചെറിയ'], ld: ['ld', 'l d', 'എൽ ഡി'], lbb: ['lbb', 'l b b', 'light broken belly', 'light broken', 'light belly', 'ലൈറ്റ് ബ്രോക്കൺ ബെല്ലി', 'ലൈറ്റ് ബെല്ലി', 'എൽ ബി ബി'], bb: ['bb', 'b b', 'broken belly', 'ബ്രോക്കൺ ബെല്ലി', 'ബി ബി', 'വയർ പൊട്ടിയ', 'പൊട്ടിയ വയർ'], hd: ['hd', 'h d', 'head damage', 'damaged head', 'ഹെഡ് ഡാമേജ്', 'എച്ച് ഡി', 'തല പൊട്ടിയ'], soft: ['soft', 'mou', 'molle', 'സോഫ്റ്റ്', 'മൃദു', 'മൃദുവായ'], mash: ['mashed', 'mash', 'crushed', 'മാഷ്ഡ്', 'ചതഞ്ഞ'], brk: ['broken', 'broken fish', 'brk', 'ബ്രോക്കൺ', 'പൊട്ടിയ'], fb: ['freezer burn', 'freeze burn', 'fb', 'ഫ്രീസർ ബേൺ', 'എഫ് ബി'] };
+const VOICE_CAT_SYN = { ok: ['good', 'ok', 'okay', 'good fish', 'bon', 'bonne', 'bagus'], ox: ['oxidised', 'oxidized', 'oxidation', 'oxide', 'o2'], xs: ['small', 'extra small', 'xs', 'x s', 'too small'], ld: ['ld', 'l d'], lbb: ['lbb', 'l b b', 'light broken belly', 'light broken', 'light belly'], bb: ['bb', 'b b', 'broken belly'], hd: ['hd', 'h d', 'head damage', 'damaged head'], soft: ['soft', 'mou', 'molle'], mash: ['mashed', 'mash', 'crushed'], brk: ['broken', 'broken fish', 'brk'], fb: ['freezer burn', 'freeze burn', 'fb'] };
 /* inspection: "good 72", "oxidised 68", "light broken belly"; count only: "good", "3 good"; "delete" undoes the last fish */
 const InspVoice = {
   hint: 'Say the criterion and/or the weight: "good 72", "oxidised 68". Say "delete" to undo.',
@@ -317,7 +306,7 @@ const BellyVoice = {
   undo() { const v = App.view, lot = v?.rec; if (!lot?.belly) return; const st = v.st, B = lot.belly; const j = Math.max(0, st.cur - 1); if (B.values[st.cur] == null && j !== st.cur) st.cur = j; B.values[st.cur] = null; App.dirty(); App.rerender(); },
   parse(T) {
     const lot = App.view?.rec; if (!lot?.belly || !/-belly$/.test(location.hash)) return null;
-    const plus = / ((?:[^ +]+ ?)?\+|(?:[^ ]+ )?(?:plus|പ്ലസ്)|(?:above|over|more than|au dessus de|au dessus|plus de|lebih|മുകളിൽ|കൂടുതൽ)(?: [^ ]+)?) /;
+    const plus = / ((?:[^ +]+ ?)?\+|(?:[^ ]+ )?plus|(?:above|over|more than|au dessus de|au dessus|plus de|lebih)(?: [^ ]+)?) /;
     const evs = []; let rest = T;
     let m; while ((m = plus.exec(rest))) { evs.push({ i: m.index + (T.length - rest.length), v: BELLY_MAX, h: 'br' }); rest = rest.slice(0, m.index) + ' ' + '#'.repeat(m[0].length - 2) + ' ' + rest.slice(m.index + m[0].length); }
     voiceNums(rest).forEach((n) => { if (Number.isInteger(n.v) && n.v >= 0) evs.push({ i: n.i, v: Math.min(BELLY_MAX, n.v), h: 'br' }); });
@@ -328,7 +317,7 @@ const BellyVoice = {
 /* feed: "small", "3 large", "extra large" */
 const FeedVoice = {
   hint: 'Say the feed size: "small", "medium", "3 large", "extra large". Say "delete" to undo.',
-  dict: [{ k: 'S', words: ['small', 's', 'petit', 'kecil', 'സ്മോൾ', 'ചെറുത്', 'ചെറിയ'] }, { k: 'M', words: ['medium', 'm', 'moyen', 'sedang', 'മീഡിയം', 'ഇടത്തരം'] }, { k: 'L', words: ['large', 'l', 'big', 'grand', 'besar', 'ലാർജ്', 'വലുത്', 'വലിയ'] }, { k: 'XL', words: ['extra large', 'xl', 'x l', 'very large', 'très grand', 'എക്സ്ട്രാ ലാർജ്', 'എക്സ് എൽ', 'വളരെ വലുത്'] }],
+  dict: [{ k: 'S', words: ['small', 's', 'petit', 'kecil'] }, { k: 'M', words: ['medium', 'm', 'moyen', 'sedang'] }, { k: 'L', words: ['large', 'l', 'big', 'grand', 'besar'] }, { k: 'XL', words: ['extra large', 'xl', 'x l', 'very large', 'très grand'] }],
   last: null,
   undo() { const lot = App.view?.rec; if (this.last && lot?.assessment?.feed?.[this.last] > 0) { lot.assessment.feed[this.last]--; App.dirty(); App.rerender(); } },
   parse(T) {

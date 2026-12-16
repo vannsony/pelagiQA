@@ -268,6 +268,3 @@ V#.## = major . build (+0.01 per delivered build). History: V1.00–V1.05 (Justi
 
 ## v4.29
 - Lot Size: free field; every new entry becomes a button (the selected one highlighted), hold a button to delete it. Grade as buttons P, A, B, C, -.
-
-## v4.30
-- Voice input language chosen in Settings (phone language, English, Français, Bahasa Melayu, Malayalam). Malayalam: number words and digits, criteria and feed words (native and as English terms are transcribed in Malayalam script), "delete", "plus"; numbers 0–100 as words (also fused forms like എഴുപത്തിരണ്ട് = 72) or digits (also Malayalam digits).
